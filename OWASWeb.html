@@ -1142,6 +1142,7 @@ function owsLoses(){
   if (S.obs.some(o => o.sel || o.noRep || o.force != null)) r.push('la selección de observaciones y de imágenes');
   if (S.ivMode === 'count' || Math.round(S.interval) !== S.interval) r.push('el intervalo exacto y el número de observaciones previsto');
   if (S.rot && Object.keys(S.rot).length) r.push('el giro de la imagen de los videos');
+  if (S.noDet && S.noDet.length) r.push('los fotogramas marcados con «No detectar»');
   return r;
 }
 // Escribe en el archivo elegido. OneDrive u otro programa pueden tenerlo ocupado un momento: se reintenta varias veces y,
@@ -1399,11 +1400,15 @@ function undoNA(){
 }
 let manual = {b:false, a:false, l:false};
 const resetManual = () => { manual = {b:false, a:false, l:false}; };
+// La tarea N/A (sin persona o sin trabajo que analizar) lleva todos los códigos en 1: 1111
+const isNATask = i => i >= 0 && (i === S.naTask || phaseName(i).trim().toUpperCase() === 'N/A');
+function setNACodes(){ sel.b = sel.a = sel.l = sel.w = 1; manual = {b:true, a:true, l:true}; }
 $('#parts').addEventListener('click', e => {
   const b = e.target.closest('.opt'); if (!b || locked) return;
   const k = b.dataset.k;
   sel[k] = +b.dataset.v; if (k in manual) manual[k] = true;
   if (k === 'p' || k === 'w') autoNA = null;   // la tarea o la carga elegidas a mano se respetan
+  if (k === 'p' && isNATask(sel.p)) setNACodes();
   renderObserve();
 });
 // Observación ya registrada en el fotograma o la foto actual (-1 si no hay)
@@ -1426,7 +1431,7 @@ async function addObs(code){
   try{
     const {b, a, l, w, p} = code;
     const faces = await facesForCapture();
-    S.obs.push({b, a, l, w, p, ...captureMedia(faces)});
+    S.obs.push({b, a, l, w, p, ...captureMedia(faces, `${b}${a}${l}`)});
     obsChanged();
     if (mode === 'video' && $('#vAuto').checked) gotoSample(1);
     if (mode === 'photo' && $('#pAuto').checked) nextPendingPhoto();
@@ -1482,7 +1487,7 @@ function accept(){
     const o = S.obs[editing], recap = editRecapture;
     Object.assign(o, {b: sel.b, a: sel.a, l: sel.l, w: sel.w, p: sel.p});
     editing = -1; editRecapture = false; sel = {b:0, a:0, l:0, w:0, p:o.p}; resetManual();
-    if (recap) recaptureObs(o).then(() => obsChanged()); else obsChanged();
+    if (recap || (o.img && o.dm)) recaptureObs(o, !recap).then(() => obsChanged()); else obsChanged();
     flashSaved(); return;
   }
   // Tras aceptar una observación «N/A» propuesta por la aplicación, la siguiente vuelve a la tarea anterior
@@ -1556,7 +1561,7 @@ async function recaptureObs(o, detect = false){
     if (di.how === 'user'){ lastDet = null; clearOverlay(); detUser = mediaKey(); }
     else { follow = di.c ? {x: di.c[0], y: di.c[1]} : null; await detectPose(); }
   }
-  const cap = captureMedia(await facesForCapture());
+  const cap = captureMedia(await facesForCapture(), `${o.b}${o.a}${o.l}`);
   if (!cap.img) return false;
   o.img = cap.img; o.dinfo = cap.dinfo;
   if (cap.rot) o.rot = cap.rot; else delete o.rot;
@@ -1611,7 +1616,7 @@ document.addEventListener('keydown', e => {
     if (nf){
       const max = PARTS.find(p => p.key === nf).opts.length;
       if (+k <= max){ sel[nf] = +k; if (nf in manual) manual[nf] = true; phaseDigitPending = needPhase() && !nextField(); renderObserve(); }
-    } else if (+k <= S.phases.length){ sel.p = +k - 1; phaseDigitPending = false; renderObserve(); }
+    } else if (+k <= S.phases.length){ sel.p = +k - 1; if (isNATask(sel.p)) setNACodes(); phaseDigitPending = false; renderObserve(); }
     e.preventDefault();
   } else if (k === 'Enter'){ accept(); e.preventDefault(); }
   else if (k === 'Backspace'){ for (const p of [...PARTS].reverse()) if (sel[p.key]){ sel[p.key] = 0; break; } renderObserve(); e.preventDefault(); }
@@ -1745,14 +1750,14 @@ function drawSubtitles(g, sub, w, top){
   g.restore();
 }
 // faces: puntos de la cara de todas las personas de la imagen, para difuminarlas (null si el difuminado está desactivado)
-function captureMedia(faces = null){
+function captureMedia(faces = null, saved = null){
   visOv = curVis();
   const key = mediaKey(), det = lastDet && lastDet.key === key ? lastDet : null;
   const mm = v => Math.round(v * 1000) / 1000;
   // Cómo se detectó: persona k de n (de izquierda a derecha) y su centro, para repetirlo igual al actualizar la imagen
   const dinfo = det ? {how: 'auto', n: det.pn || 1, k: det.pk || 0, c: det.pc ? [mm(det.pc.x), mm(det.pc.y)] : null}
     : {how: detUser === key ? 'user' : detNone === key ? 'none' : 'off'};
-  const extra = det ? {det: det.code, dm: det.m, w3: det.W.map(q => [mm(q.x), mm(q.y), mm(q.z)]), dinfo} : {dinfo}, bake = det && $('#bakeSkel').checked ? det : null;
+  const extra = det ? {det: det.code, dm: det.m, w3: det.W.map(q => [mm(q.x), mm(q.y), mm(q.z)]), dinfo} : {dinfo}, bake = det && $('#bakeSkel').checked ? (saved ? {...det, code: saved} : det) : null;
   const face = faces;
   if (mode === 'video' && vid.src && vid.readyState >= 2){
     const img = grabFrame(detSrc(), bake, face), rot = curRot();
@@ -1923,8 +1928,8 @@ function rotateVideo(dir){
   changed(); lastDet = null; clearOverlay(); applyRotation();
   // Un fotograma ya registrado se desbloquea: sus códigos se pueden corregir y, con «Guardar cambios», se guarda girado
   if (regIndex() >= 0) toggleEdit(true);
-  // Con la imagen girada se vuelve a detectar la postura
-  if (frameReady()) detectPose();
+  // Con la imagen girada se vuelve a detectar la postura (salvo en un fotograma marcado con «No detectar»)
+  if (frameReady()) detectPose(true);
 }
 // Fotograma actual tal como se analiza: girado si corresponde (lienzo con el tamaño de la imagen girada)
 function detSrc(){
@@ -2082,6 +2087,9 @@ function metaLine(){
 }
 // Renglones de los subtítulos: fecha, hora y ubicación, y una fila por cada parte del cuerpo
 const subLines = det => [metaLine(), ...detLines(det.code, det.m)].filter(Boolean);
+// Ángulos medidos por la detección, sin su propuesta de código
+const measLine = m => [`tronco ${m.trunk}°, giro ${m.twist}°, lateral ${m.side}°`, m.neck != null && `cuello ${m.neck}°`,
+  m.kneeL != null && `rodillas ${m.kneeL}° / ${m.kneeR}°`, m.ankleL != null && `tobillos ${m.ankleL}° / ${m.ankleR}°`, m.walk != null && `desplazamiento ${m.walk} %`].filter(Boolean).join(' · ');
 // Título de un renglón («Espalda 2:», «Cuello:»…), que se muestra en el color de los títulos
 const subHeadOf = line => { const k = line.indexOf(': '); return k > 0 && k < 24 ? line.slice(0, k + 1) : ''; };
 /*SINAUDIO-INICIO*/
@@ -2273,7 +2281,7 @@ function openViewer(i){
   viewIdx = i;
   $('#viewImg').src = o.img; $('#viewImg').alt = `Observación ${i+1}`;
   $('#viewInfo').innerHTML = `<p style="margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Observación ${i+1} · ${codeStr(o)}</b>${catBadge(catOf(o))}</p>
-    <p class="small muted" style="margin:0">${esc(describe(codeStr(o)))}<br>${esc(phaseName(o.p))}${o.src ? ' · ' + esc(o.src) : ''}${o.t != null ? ' · ' + fmtTime(o.t) : ''}</p>${o.det ? `<p class="small" style="margin:6px 0 0">Propuesta automática: <b>${o.det.split('').join(' ')}</b>${detTag(o)}</p>` : ''}${o.det && o.dm ? `<p class="small muted" style="margin:2px 0 0">${detLines(o.det, o.dm).map(esc).join('<br>')}</p>` : ''}`;
+    <p class="small muted" style="margin:0">${esc(describe(codeStr(o)))}<br>${esc(phaseName(o.p))}${o.src ? ' · ' + esc(o.src) : ''}${o.t != null ? ' · ' + fmtTime(o.t) : ''}</p>${o.dm ? `<p class="small muted" style="margin:6px 0 0">Mediciones de la detección automática: ${esc(measLine(o.dm))}</p>` : ''}`;
   $('#viewMsg').textContent = '';
   const di = o.dinfo, how = !di ? '' : di.how === 'auto' ? (di.n > 1 ? `Detección automática: persona ${di.k + 1} de ${di.n}, de izquierda a derecha.` : 'Detección automática: una persona.')
     : di.how === 'user' ? 'Marcada sin persona («No detectar»).' : di.how === 'none' ? 'La detección no encontró a ninguna persona.' : 'Sin detección automática.';
@@ -2621,6 +2629,7 @@ function detLines(code, m){
 }
 function renderOverlay(det){
   visOv = curVis();
+  { const ri = regIndex(); if (det && ri >= 0) det = {...det, code: `${S.obs[ri].b}${S.obs[ri].a}${S.obs[ri].l}`}; }
   const el = mediaEl(), c = overlayEl(), stage = el.parentElement;
   const r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   c.style.left = (r.left - sr.left) + 'px'; c.style.top = (r.top - sr.top) + 'px';
@@ -2726,12 +2735,19 @@ function averageLandmarks(sets){
     return {x: avg('x'), y: avg('y'), z: avg('z'), visibility: avg('visibility')};
   });
 }
-async function detectPose(){
+// auto: detección automática al llegar a un fotograma o una foto; no se hace en los marcados con «No detectar»
+async function detectPose(auto = false){
   if (detecting) return;
   const el = mediaEl();
   if (mode === 'live' || !(mode === 'video' ? vid.src && frameReady() : photos[pi] && el.complete && el.naturalWidth)){
     setDetectStatus('Cargue primero un video o una fotografía.'); return;
   }
+  if (auto && isNoDet()){
+    lastDet = null; clearOverlay(); detUser = mediaKey();
+    setDetectStatus('<span class="warn-soft">Marcado sin persona («No detectar»): no se detecta la postura. «Detectar postura» (D) la vuelve a detectar.</span>');
+    return;
+  }
+  if (!auto) markNoDet(false);
   detecting = true; triedKey = mediaKey();
   try{
     vid.pause();
@@ -2822,8 +2838,26 @@ $('#detectOther').onclick = detectOther;
 // «No detectar»: la postura detectada es falsa (no hay nadie). Se quita el esqueleto y se propone 1111 en la tarea N/A
 // Fotograma o foto en que la detección no encontró a nadie, o que se marcó con «No detectar»
 let detNone = '', detUser = '';
+// Los fotogramas y fotos marcados con «No detectar» se guardan en el proyecto (S.noDet = [{src, t}]): al volver a ellos,
+// o al abrir de nuevo el video o el proyecto, no se vuelve a detectar automáticamente. «Detectar postura» quita la marca
+function noDetIndex(){
+  const L = S.noDet || [];
+  if (mode === 'video' && vid.src) return L.findIndex(m => m.src === videoName && m.t != null && Math.abs(m.t - vid.currentTime) < 0.5 / fps());
+  if (mode === 'photo' && photos[pi]) return L.findIndex(m => m.src === photos[pi].name && m.t == null);
+  return -1;
+}
+const isNoDet = () => { if (noDetIndex() >= 0) return true; const ri = regIndex(); return ri >= 0 && S.obs[ri].dinfo && S.obs[ri].dinfo.how === 'user'; };
+function markNoDet(on){
+  const k = noDetIndex();
+  if (on && k < 0){
+    if (!S.noDet) S.noDet = [];
+    S.noDet.push(mode === 'video' ? {src: videoName, t: Math.round(vid.currentTime * 1000) / 1000} : {src: photos[pi].name});
+    changed();
+  } else if (!on && k >= 0){ S.noDet.splice(k, 1); if (!S.noDet.length) delete S.noDet; changed(); }
+}
 function noDetect(){
   if (mode === 'live') return;
+  markNoDet(true);
   lastDet = null; clearOverlay(); detUser = mediaKey();
   if (proposeNA()) setDetectStatus(`<span class="warn">Sin persona: se propone 1111 en la tarea «${esc(phaseName(S.naTask))}». Revíselo y pulse «Aceptar postura» si es correcto.</span>`);
   else setDetectStatus('Este fotograma ya está registrado.');
@@ -2839,14 +2873,14 @@ let autoPending = false, autoTimer = null;
 function scheduleAutoDetect(){
   if (!$('#autoDetect').checked || mode !== 'video' || !vid.src || detecting || refreshing) return;
   clearTimeout(autoTimer);
-  autoTimer = setTimeout(() => { if (vid.paused && !vid.seeking && !detecting) detectPose(); }, 250);
+  autoTimer = setTimeout(() => { if (vid.paused && !vid.seeking && !detecting) detectPose(true); }, 250);
 }
 vid.addEventListener('seeked', () => { autoPending = false; if (vid.paused && !detecting) scheduleAutoDetect(); });
 vid.addEventListener('pause', () => { if (!detecting && !vid.seeking) scheduleAutoDetect(); });
 // En un fotograma o una foto ya registrados también se detecta, para ver el esqueleto y los ángulos al revisarlos
 // (sus códigos siguen bloqueados). Primera muestra: al terminar de cargar un video nuevo
-vid.addEventListener('loadeddata', () => { if ($('#autoDetect').checked && mode === 'video' && !detecting && !refreshing) detectPose(); });
-$('#photo').addEventListener('load', () => { clearOverlay(); setDetectStatus(''); if ($('#autoDetect').checked && mode === 'photo' && !refreshing) detectPose(); });
+vid.addEventListener('loadeddata', () => { if ($('#autoDetect').checked && mode === 'video' && !detecting && !refreshing) detectPose(true); });
+$('#photo').addEventListener('load', () => { clearOverlay(); setDetectStatus(''); if ($('#autoDetect').checked && mode === 'photo' && !refreshing) detectPose(true); });
 
 // ---- Actualizar las imágenes de todas las observaciones ----
 // Vuelve a cada fotograma o fotografía, detecta la postura como se hizo al registrarla (la misma persona, o ninguna si se
@@ -2972,7 +3006,9 @@ function resultsHTML(withGallery = true, withGuide = withGallery && shown('print
   return h;
 }
 // Marca si el código aceptado coincide con la propuesta automática o si se corrigió
+// Ya no se muestra la etiqueta «auto» / «corregido»: solo cuenta el código guardado
 function detTag(o){
+  return '';
   if (!o.det) return '';
   return o.det === `${o.b}${o.a}${o.l}`
     ? '<span class="tag ok" title="Coincide con la propuesta automática">auto</span>'
@@ -3003,7 +3039,7 @@ function galleryHTML(list, lazy = true, big = false){
   const upd = lazy ? `<div class="vctrl" style="margin:-4px 0 8px"><button class="btn" data-refreshimgs title="Volver a detectar y dibujar todas las imágenes con los ajustes actuales de detección">${ico('repeat')}Actualizar imágenes</button></div>` : '';
   return `<div class="card"><h2>${ico('image')}Imágenes de las observaciones</h2>${upd}<p class="small muted" style="margin-top:-6px">${items.length === 1 ? "1 imagen." : items.length + " imágenes, ordenadas de mayor a menor riesgo."}</p>${note}<div class="gallery${big ? ' big' : ''}">` +
     items.map(([o, i]) => `<figure>${lazy ? `<button class="img-x" data-norep="${i}" title="Quitar esta imagen de los resultados y del informe" aria-label="Quitar la imagen de la observación ${i+1} del informe">${ico('close')}</button>` : ''}<button data-view="${i}" aria-label="Ampliar la imagen de la observación ${i+1}"><img src="${o.img}" alt=""${lazy ? ' loading="lazy"' : ''}></button>
-      <figcaption>${catBadge(catOf(o), false)}<b>${codeStr(o)}</b><span class="muted">Obs. ${i+1} · ${esc(phaseName(o.p))}${o.t != null ? ' · ' + fmtTime(o.t) : ''}</span>${big || !lazy ? `<span class="big-desc">${esc(describe(codeStr(o)))}</span>` : ''}${o.det && o.dm ? `<span class="det-cap">Detección automática: ${esc(detLines(o.det, o.dm).join(' · '))}${lazy ? detTag(o) : ''}</span>` : ''}</figcaption></figure>`).join('') + '</div></div>';
+      <figcaption>${catBadge(catOf(o), false)}<b>${codeStr(o)}</b><span class="muted">Obs. ${i+1} · ${esc(phaseName(o.p))}${o.t != null ? ' · ' + fmtTime(o.t) : ''}</span>${big || !lazy ? `<span class="big-desc">${esc(describe(codeStr(o)))}</span>` : ''}${o.dm ? `<span class="det-cap">Mediciones de la detección automática: ${esc(measLine(o.dm))}</span>` : ''}</figcaption></figure>`).join('') + '</div></div>';
 }
 function describe(k){ return PARTS.map((p,i) => `${p.name}: ${k[i]} ${p.opts[k[i]-1]}`).join(' · '); }
 // Aviso cuando hay resultados ocultos (las tablas de la detección automática ya vienen ocultas)
@@ -3230,8 +3266,8 @@ function apaSections(){
   if (dmList.length && $('#showAgree').checked){
     const v = x => x == null ? '—' : x, pair = (a, b) => a == null ? '—' : `${a} / ${b}`;
     body += apaTable(++t, 'Mediciones de la detección automática en cada observación',
-      [{t: 'Obs.', n: 1}, {t: 'Código registrado'}, {t: 'Propuesta'}, {t: 'Tronco (°)', n: 1}, {t: 'Giro (°)', n: 1}, {t: 'Lateral (°)', n: 1}, {t: 'Brazos sobre el hombro', n: 1}, {t: 'Cuello (°)', n: 1}, {t: 'Rodillas izq./der. (°)', n: 1}, {t: 'Tobillos izq./der. (°)', n: 1}],
-      dmList.map(([o, i]) => ({c: [i + 1, codeStr(o), o.det, o.dm.trunk, o.dm.twist, o.dm.side, o.dm.armsUp, v(o.dm.neck), pair(o.dm.kneeL, o.dm.kneeR), pair(o.dm.ankleL, o.dm.ankleR)]})),
+      [{t: 'Obs.', n: 1}, {t: 'Código registrado'}, {t: 'Tronco (°)', n: 1}, {t: 'Giro (°)', n: 1}, {t: 'Lateral (°)', n: 1}, {t: 'Brazos sobre el hombro', n: 1}, {t: 'Cuello (°)', n: 1}, {t: 'Rodillas izq./der. (°)', n: 1}, {t: 'Tobillos izq./der. (°)', n: 1}],
+      dmList.map(([o, i]) => ({c: [i + 1, codeStr(o), o.dm.trunk, o.dm.twist, o.dm.side, o.dm.armsUp, v(o.dm.neck), pair(o.dm.kneeL, o.dm.kneeR), pair(o.dm.ankleL, o.dm.ankleR)]})),
       `Ángulos estimados con MediaPipe Pose a partir de los puntos del cuerpo en 3D. Tronco: inclinación respecto de la vertical. Giro: diferencia entre la línea de los hombros y la de las caderas. Lateral: inclinación hacia un costado. Cuello: flexión de la línea de los hombros a las orejas respecto de la prolongación del tronco (positivo hacia adelante). Rodilla: ángulo entre muslo y pierna (180° = extendida). Tobillo: ángulo entre la pierna y el pie (90° ≈ neutro; menos de 90°, flexión dorsal; más de 90°, flexión plantar). El código registrado incluye la carga, que no se detecta. — = no visible.`);
   }
   return {cat, body};
@@ -3929,7 +3965,7 @@ async function exportWord(){
           g += `<p><img src="${addPart('image/jpeg', o.img.split(',')[1])}" width="${W}" height="${H}"></p>` +
             `<p class="cap"><b>Observación ${i + 1}</b> · código ${codeStr(o)} · categoría ${k} (${esc(CATS[k - 1].t.toLowerCase())}) · ${esc(phaseName(o.p))}${o.t != null ? ' · ' + fmtTime(o.t) : ''}` +
             `<br>${esc(describe(codeStr(o)))}` +
-            (o.det && o.dm ? `<br>Detección automática: ${esc(detLines(o.det, o.dm).join(' · '))}` : '') + '</p>';
+            (o.dm ? `<br>Mediciones de la detección automática: ${esc(measLine(o.dm))}` : '') + '</p>';
         }
         box.insertAdjacentHTML('beforeend', g);
       }
@@ -4016,7 +4052,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.47 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.48 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
