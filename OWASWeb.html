@@ -746,8 +746,12 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
   </section>
 
   <section class="tab on" id="tab-comparar" hidden>
-    <h1 class="sec-title"><span>⇄</span>Comparación de proyectos</h1>
+    <h1 class="sec-title"><span>⇄</span>Comparación de estaciones de trabajo</h1>
     <div class="filter"><button class="btn" id="cmpEdit" data-icon="compare">Proyectos que se comparan</button><button class="btn" id="cmpPrint" data-icon="print">Imprimir o PDF</button><button class="btn" id="cmpWord" data-icon="fileText">Word (.docx)</button><button class="btn" id="cmpHide" data-icon="close">Quitar la comparación</button></div>
+    <details class="card res-cfg small"><summary>Ajustes de la comparación</summary>
+      <p class="muted" style="margin:8px 0 6px">Desmarque los resultados que no quiera mostrar ni incluir en el informe de la comparación (impresión, PDF y Word). Las imágenes usan el tamaño y las categorías elegidos en «Ajustes de resultados».</p>
+      <div class="res-grid" id="cmpResGrid"></div>
+    </details>
     <div id="compare"></div>
   </section>
 
@@ -857,7 +861,7 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
 <div class="mark-preview" id="markPreview" aria-hidden="true" hidden></div>
 <dialog id="cmpDlg" aria-labelledby="cmpTitle">
   <h2 id="cmpTitle">Comparar proyectos</h2>
-  <p class="small muted" style="margin-top:0">Compare los resultados de este proyecto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo. Puede añadir varios a la vez. Cada proyecto conserva sus datos: los que se añaden aquí solo se leen para la comparación y no cambian el proyecto abierto. Escriba el nombre con el que aparecerá cada uno.</p>
+  <p class="small muted" style="margin-top:0">Compare los resultados de este proyecto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo. Puede añadir varios a la vez. Cada proyecto conserva sus datos: los que se añaden aquí solo se leen para la comparación y no cambian el proyecto abierto. En la comparación, cada proyecto aparece con el nombre de su estación de trabajo (información general del proyecto).</p>
   <div id="cmpList"></div>
   <div class="vctrl"><button class="btn" id="cmpAdd" data-icon="plus">Añadir proyectos…</button><button class="btn primary" id="cmpShow" data-icon="chart">Ver la comparación</button><button class="btn" id="cmpClose" data-icon="close">Cerrar</button></div>
   <input type="file" id="cmpFiles" accept=".owsp,.ows,.OWS" multiple hidden>
@@ -4180,20 +4184,27 @@ function buildDocx(box){
   const para = (inner, p = {}) => `<w:p><w:pPr>${p.style ? `<w:pStyle w:val="${p.style}"/>` : ''}${p.keep ? '<w:keepNext/>' : ''}<w:spacing w:before="${p.before || 0}" w:after="${p.after ?? 120}"/>${p.ind ? `<w:ind w:left="${p.ind}" w:hanging="${p.hang || 0}"/>` : ''}${p.jc ? `<w:jc w:val="${p.jc}"/>` : ''}</w:pPr>${inner}</w:p>`;
   const hasBlocks = el => [...el.children].some(c => /^(P|TABLE|UL|OL|DIV|H[1-6]|FIGURE)$/.test(c.tagName));
   const table = t => {
-    const apa = !!t.closest('.apa'), rows = [...t.querySelectorAll('tr')].filter(r => r.closest('table') === t);
+    const apa = !!t.closest('.apa'), grid = t.classList.contains('img-grid'), rows = [...t.querySelectorAll('tr')].filter(r => r.closest('table') === t);
     if (!rows.length) return '';
-    const ncol = Math.max(...rows.map(r => [...r.cells].reduce((s, c) => s + (c.colSpan || 1), 0))), gw = Math.floor(9000 / ncol);
+    const ncol = Math.max(...rows.map(r => [...r.cells].reduce((s, c) => s + (c.colSpan || 1), 0)));
+    // Ancho de cada columna: al menos su palabra más larga (para que Word no parta palabras) y el resto según la cantidad de texto.
+    // Las tablas con muchas columnas usan letra más pequeña para que quepan
+    const fs = apa ? (ncol >= 9 ? 16 : ncol >= 7 ? 18 : ncol >= 6 ? 20 : 22) : 22, cw = fs * 5.6, word = Array(ncol).fill(2), text = Array(ncol).fill(2);
+    rows.forEach(r => { let k = 0; [...r.cells].forEach(c => { if ((c.colSpan || 1) === 1){ const txt = c.textContent.trim(); word[k] = Math.max(word[k], ...txt.split(/\s+/).map(w => w.length)); text[k] = Math.max(text[k], Math.min(txt.length, 45)); } k += c.colSpan || 1; }); });
+    const minW = word.map(w => w * cw + 170), extra = text.map((x, k) => Math.max(0, x - word[k])), free = 9000 - minW.reduce((a, b) => a + b, 0), ex = extra.reduce((a, b) => a + b, 0) || 1;
+    const gws = free >= 0 ? minW.map((m, k) => Math.round(m + free * extra[k] / ex)) : minW.map(m => Math.round(m * 9000 / (9000 - free)));
     const line = (side, sz) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="000000"/>`;
-    let x = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${gw}"/>`.repeat(ncol)}</w:tblGrid>`;
+    let x = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${gws.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
     rows.forEach((r, ri) => {
       const head = r.parentElement.tagName === 'THEAD', last = ri === rows.length - 1, total = r.classList.contains('total');
-      x += `<w:tr><w:trPr><w:cantSplit/>${head ? '<w:tblHeader/>' : ''}</w:trPr>`;
+      // Las filas de imágenes no se fuerzan a una sola página: con el título anterior «unido al siguiente», Word se queda bloqueado al paginar
+      x += `<w:tr><w:trPr>${grid ? '' : '<w:cantSplit/>'}${head ? '<w:tblHeader/>' : ''}</w:trPr>`;
       [...r.cells].forEach((c, ci) => {
         let b = '';
         if (apa && head) b = line('top', 12) + line('bottom', 8);
         else if (apa) b = (total ? line('top', 8) : '') + (last ? line('bottom', 12) : '');
         const jc = c.classList.contains('n') ? 'right' : apa && head && ci > 0 ? 'center' : '';
-        const f = {sz: apa || t.classList.contains('bg') ? 22 : 0, b: c.tagName === 'TH' && !apa ? 1 : 0};
+        const f = {sz: apa || t.classList.contains('bg') ? fs : 0, b: c.tagName === 'TH' && !apa ? 1 : 0};
         // La cabecera queda en la misma página que la primera fila
         const inner = hasBlocks(c) ? blocks(c, {after: 0}) : para(runs(c, f), {after: 0, jc, keep: head ? 1 : 0});
         x += `<w:tc><w:tcPr>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${b ? `<w:tcBorders>${b}</w:tcBorders>` : ''}</w:tcPr>${inner || para('', {after: 0})}</w:tc>`;
@@ -4260,24 +4271,42 @@ async function svgsToImages(box){
 }
 
 // ---- Comparar proyectos ----
-// Otros proyectos (.owsp u .OWS) se leen solo para comparar: cada uno conserva sus datos y el proyecto actual no cambia
-let cmpSets = [], cmpOwnLabel = '', cmpOwnOn = true, cmpVisible = false;
+// Otros proyectos (.owsp u .OWS) se leen solo para comparar: cada uno conserva sus datos y el proyecto actual no cambia.
+// Cada proyecto se nombra con su estación de trabajo (información general)
+let cmpSets = [], cmpOwnOn = true, cmpVisible = false;
 const CMP_COLORS = ['#2a78d6', '#e8833a', '#3aa15a', '#8e5bd0', '#d04a6b', '#1fa2a8', '#b58b00', '#7a7a7a'];
 const baseName = n => (n || '').replace(/\.(ows|owsp)$/i, '');
-const cmpActive = () => [{label: cmpOwnLabel || baseName(fileName) || 'Proyecto actual', S, on: cmpOwnOn}, ...cmpSets].filter(s => s.on);
+const stationOf = st => ((st.bg || [])[2] || '').trim();
+// Todos los proyectos (el abierto primero), con el nombre de su estación de trabajo; si se repite, se numera
+function cmpAllSets(){
+  const all = [{S, on: cmpOwnOn, file: fileName || 'proyecto actual', own: true}, ...cmpSets], seen = {};
+  return all.map(s => {
+    let name = stationOf(s.S) || `Estación sin nombre (${baseName(s.file) || 'proyecto actual'})`;
+    seen[name] = (seen[name] || 0) + 1; if (seen[name] > 1) name += ` (${seen[name]})`;
+    return {...s, label: name};
+  });
+}
+const cmpActive = () => cmpAllSets().filter(s => s.on);
+// Qué resultados se muestran en la comparación (se recuerda en este navegador)
+const CMP_RES = [['cmpBg', 'Información general', 1], ['cmpCat', 'Categorías de acción', 1], ['cmpGuide', 'Guía de interpretación de las categorías', 1],
+  ['cmpTasks', 'Frecuencia de observaciones por tarea', 1], ['cmpCodes', 'Posturas por categoría (frecuencia de los códigos)', 1], ['cmpBody', 'Por parte del cuerpo', 1],
+  ['cmpAgree', 'Tablas de la detección automática (concordancia y mediciones)', 0], ['cmpImg', 'Imágenes de las observaciones', 1]];
+let cmpRes = {}; CMP_RES.forEach(([id, , on]) => { cmpRes[id] = !!on; });
+try{ Object.assign(cmpRes, JSON.parse(localStorage.getItem('owasweb.cmpres') || '{}')); }catch(e){}
+const cshow = id => cmpRes[id] !== false;
+$('#cmpResGrid').innerHTML = CMP_RES.map(([id, t]) => `<label><input type="checkbox" data-cmpres="${id}"${cshow(id) ? ' checked' : ''} autocomplete="off"> ${t}</label>`).join('');
+$('#cmpResGrid').addEventListener('change', e => {
+  const id = e.target.dataset.cmpres; if (!id) return;
+  cmpRes[id] = e.target.checked; try{ localStorage.setItem('owasweb.cmpres', JSON.stringify(cmpRes)); }catch(err){}
+  renderCompare();
+});
 function renderCmpList(){
-  const own = {label: cmpOwnLabel || baseName(fileName) || 'Proyecto actual', S, on: cmpOwnOn, file: fileName || 'proyecto actual'};
-  $('#cmpList').innerHTML = [own, ...cmpSets].map((s, j) => `<div class="cmp-row"><input type="checkbox" data-cmpon="${j}"${s.on ? ' checked' : ''} aria-label="Incluir en la comparación">
-    <input type="text" data-cmplabel="${j}" value="${esc(s.label)}" aria-label="Nombre en la comparación" placeholder="Nombre (por ejemplo, el trabajador)">
-    <span class="small muted">${s.S.obs.length} obs. · ${esc(j ? s.file : 'proyecto actual')}</span>
+  $('#cmpList').innerHTML = cmpAllSets().map((s, j) => `<div class="cmp-row"><input type="checkbox" data-cmpon="${j}"${s.on ? ' checked' : ''} aria-label="Incluir ${esc(s.label)} en la comparación">
+    <b>${esc(s.label)}</b>
+    <span class="small muted">${s.S.obs.length} obs. · ${esc(s.own ? 'proyecto abierto' : s.file)}</span>
     ${j ? `<button class="btn icon-only" data-cmprm="${j}" title="Quitar de la comparación" aria-label="Quitar ${esc(s.label)}">${ico('close')}</button>` : '<span></span>'}</div>`).join('');
   $('#cmpShow').disabled = cmpActive().filter(s => s.S.obs.length).length < 2;
 }
-$('#cmpList').addEventListener('input', e => {
-  const j = e.target.dataset.cmplabel; if (j == null) return;
-  if (+j === 0) cmpOwnLabel = e.target.value.trim(); else cmpSets[+j - 1].label = e.target.value.trim() || baseName(cmpSets[+j - 1].file);
-  if (cmpVisible) renderCompare();
-});
 $('#cmpList').addEventListener('change', e => {
   const j = e.target.dataset.cmpon; if (j == null) return;
   if (+j === 0) cmpOwnOn = e.target.checked; else cmpSets[+j - 1].on = e.target.checked;
@@ -4291,7 +4320,7 @@ $('#cmpAdd').onclick = () => { const f = $('#cmpFiles'); f.value = ''; f.click()
 $('#cmpFiles').onchange = async e => {
   const bad = [];
   for (const file of e.target.files){
-    try{ const st = await readStudy(file); cmpSets.push({label: baseName(file.name), S: st, on: true, file: file.name}); }
+    try{ const st = await readStudy(file); cmpSets.push({S: st, on: true, file: file.name}); }
     catch(err){ bad.push(file.name); }
   }
   if (bad.length) alert(`No se pudieron leer como proyectos OWAS: ${bad.join(', ')}.`);
@@ -4306,14 +4335,15 @@ function renderCompare(){
   $('#tab-comparar').hidden = !cmpVisible;
   if (!cmpVisible) return;
   const sets = cmpActive();
-  $('#compare').innerHTML = `<div class="card"><h2>${ico('compare')}Proyectos que se comparan</h2><p class="small muted" style="margin-top:-6px">${sets.map(s => `<b>${esc(s.label)}</b> (${s.S.obs.length} obs.)`).join(' · ')}</p>${compareHTML(sets)}${apaRefs()}</div>`;
+  $('#compare').innerHTML = `<div class="card"><h2>${ico('compare')}Estaciones de trabajo que se comparan</h2><p class="small muted" style="margin-top:-6px">${sets.map(s => `<b>${esc(s.label)}</b> (${s.S.obs.length} obs.)`).join(' · ')}</p>${compareHTML(sets)}</div>`;
 }
-// Datos de cada proyecto para la comparación
+// Datos de cada estación para la comparación
+const pname = (st, i) => ((st.phases[i] || '').trim()) || `Tarea ${i + 1}`;
 function compareData(sets){
   return sets.map((s, j) => {
     const obs = s.S.obs, n = obs.length, c = catCounts(obs);
     const parts = PARTS.map(p => p.opts.map((_, i) => { const m = obs.filter(o => o[p.key] === i + 1).length; return {m, pc: n ? m / n * 100 : 0}; }));
-    return {label: s.label, n, c, parts, iv: s.S.interval, color: CMP_COLORS[j % CMP_COLORS.length]};
+    return {label: s.label, S: s.S, n, c, parts, iv: s.S.interval, color: CMP_COLORS[j % CMP_COLORS.length]};
   }).filter(d => d.n);
 }
 const r1 = v => Math.round(v * 10) / 10;
@@ -4321,30 +4351,86 @@ const stackSpec = (rows, axis) => ({type: 'stack', cats: rows.map(r => r.name), 
   series: CATS.map((k, i) => ({name: `Categoría ${i + 1} (${k.t.toLowerCase()})`, color: CAT_HEX[i], ink: i === 0 || i === 3 ? 'FFFFFF' : '000000', vals: rows.map(r => r.n ? r1(r.c[i] / r.n * 100) : 0)}))});
 const groupSpec = (cats, series) => ({type: 'barGroup', cats, yTitle: 'Porcentaje de observaciones', h: 2.5 + cats.length * (0.3 + series.length * 0.32),
   series: series.map(s => ({name: s.name, color: s.color, vals: s.vals.map(r1)}))});
+// Todos los resultados del informe de un proyecto, comparando las estaciones de trabajo (las casillas de «Ajustes de la comparación» quitan los que no se quieren)
 function compareHTML(sets){
   const D = compareData(sets);
   if (D.length < 2) return '<p class="small muted">Se necesitan al menos dos proyectos con observaciones. Añádalos con «Proyectos que se comparan».</p>';
   let t = 0, f = 0, h = '';
-  h += apaTable(++t, 'Distribución de las observaciones según la categoría de acción OWAS en cada proyecto',
-    [{t: 'Proyecto'}, {t: '<i>n</i>', n: 1}, {t: 'Intervalo (s)', n: 1}, ...[1, 2, 3, 4].map(k => ({t: `Cat. ${k} (%)`, n: 1})), {t: 'Cat. 3 y 4 (%)', n: 1}],
-    D.map(d => ({c: [esc(d.label), d.n, fmtNum(d.iv), ...d.c.map(x => fmtP(x / d.n * 100)), fmtP((d.c[2] + d.c[3]) / d.n * 100)]})),
-    `Porcentajes calculados sobre las observaciones de cada proyecto. Las categorías 3 y 4 requieren acciones correctivas lo antes posible o de inmediato (Karhu et al., 1977).`);
-  const rows = D.map(d => ({name: d.label, n: d.n, c: d.c}));
-  h += apaFigure(++f, 'Distribución de las categorías de acción en cada proyecto', figStack(rows, 'Porcentaje de observaciones del proyecto', 'Gráfico de barras apiladas de las categorías de acción por proyecto'),
-    'Cada barra suma el 100 % de las observaciones del proyecto. Se omiten las etiquetas de los valores menores de 10 %.', stackSpec(rows, 'Porcentaje de observaciones del proyecto'));
-  const prow = [];
-  PARTS.forEach((p, pi) => p.opts.forEach((name, i) => prow.push({c: [i ? '' : p.name, i + 1, name, ...D.map(d => { const v = d.parts[pi][i]; return v.m ? fmtP(v.pc) + (BODY[p.key] ? ` (${bodyCat(p.key, i, v.pc)})` : '') : '—'; })]})));
-  h += apaTable(++t, 'Porcentaje del tiempo en cada postura por parte del cuerpo en cada proyecto',
-    [{t: 'Parte del cuerpo'}, {t: 'Código', n: 1}, {t: 'Postura'}, ...D.map(d => ({t: esc(d.label), n: 1}))], prow,
-    'Entre paréntesis, la categoría de acción según el porcentaje del tiempo en la postura (Karhu et al., 1977); la carga no tiene esa clasificación. — = sin observaciones.');
-  PARTS.forEach((p, pi) => {
-    const cats = p.opts.map((o, i) => `${i + 1}. ${o}`), series = D.map(d => ({name: d.label, color: d.color, vals: d.parts[pi].map(v => v.pc)}));
-    h += apaFigure(++f, `Porcentaje del tiempo en cada postura de ${p.name.toLowerCase()} en cada proyecto`, figGroup(cats, series, `Gráfico de barras agrupadas de ${p.name.toLowerCase()} por proyecto`),
-      'Porcentaje de las observaciones de cada proyecto en cada postura.', groupSpec(cats, series));
+  const L = d => esc(d.label);
+  if (cshow('cmpBg')) h += apaTable(++t, 'Información general de cada estación de trabajo',
+    [{t: 'Estación de trabajo'}, {t: 'Empresa'}, {t: 'Departamento'}, {t: 'Observador'}, {t: 'Fecha'}, {t: 'Hora'}, {t: 'Intervalo (s)', n: 1}, {t: '<i>n</i>', n: 1}],
+    D.map(d => ({c: [L(d), ...[0, 1, 3, 4, 5].map(k => esc((d.S.bg || [])[k] || '—')), fmtNum(d.iv), d.n]})),
+    '<i>n</i> = número de observaciones registradas en cada estación de trabajo.');
+  if (cshow('cmpCat')){
+    h += apaTable(++t, 'Distribución de las observaciones según la categoría de acción OWAS en cada estación de trabajo',
+      [{t: 'Estación de trabajo'}, {t: '<i>n</i>', n: 1}, ...[1, 2, 3, 4].map(k => ({t: `Cat. ${k} (%)`, n: 1})), {t: 'Cat. 3 y 4 (%)', n: 1}],
+      D.map(d => ({c: [L(d), d.n, ...d.c.map(x => fmtP(x / d.n * 100)), fmtP((d.c[2] + d.c[3]) / d.n * 100)]})),
+      'Porcentajes calculados sobre las observaciones de cada estación de trabajo. Las categorías 3 y 4 requieren acciones correctivas lo antes posible o de inmediato (Karhu et al., 1977).');
+    const rows = D.map(d => ({name: d.label, n: d.n, c: d.c}));
+    h += apaFigure(++f, 'Distribución de las categorías de acción en cada estación de trabajo', figStack(rows, 'Porcentaje de observaciones de la estación', 'Gráfico de barras apiladas de las categorías de acción por estación de trabajo'),
+      'Cada barra suma el 100 % de las observaciones de la estación de trabajo. Se omiten las etiquetas de los valores menores de 10 %.', stackSpec(rows, 'Porcentaje de observaciones de la estación'));
+  }
+  if (cshow('cmpGuide')) h += guideHTML();
+  if (cshow('cmpTasks')) D.forEach(d => {
+    const rows = d.S.phases.map((p, i) => { const l = d.S.obs.filter(o => o.p === i); return {name: pname(d.S, i), n: l.length, c: catCounts(l)}; });
+    h += apaTable(++t, `Frecuencia de observaciones por tarea en la estación de trabajo «${L(d)}»`,
+      [{t: 'Tarea'}, {t: '<i>n</i>', n: 1}, {t: '% del total', n: 1}, {t: 'Tiempo estimado', n: 1}, ...[1, 2, 3, 4].map(k => ({t: `Cat. ${k} (%)`, n: 1}))],
+      [...rows.map(r => ({c: [esc(r.name), r.n, fmtP(r.n / d.n * 100), fmtDur(r.n * d.iv), ...r.c.map(x => r.n ? fmtP(x / r.n * 100) : '—')]})), {total: 1, c: ['Total', d.n, fmtP(100), fmtDur(d.n * d.iv), '', '', '', '']}],
+      'El tiempo estimado es la frecuencia por el intervalo entre observaciones. Los porcentajes de cada categoría se calculan sobre las observaciones de la tarea. — = tarea sin observaciones.');
+    if (rows.length > 1) h += apaFigure(++f, `Distribución de las categorías de acción en cada tarea de la estación de trabajo «${L(d)}»`, figStack(rows, 'Porcentaje de observaciones de la tarea', 'Gráfico de barras apiladas de las categorías de acción por tarea'),
+      'Cada barra suma el 100 % de las observaciones de la tarea. Se omiten las etiquetas de los valores menores de 10 %.', stackSpec(rows, 'Porcentaje de observaciones de la tarea'));
+  });
+  if (cshow('cmpCodes')){
+    const freq = new Map();
+    D.forEach((d, j) => d.S.obs.forEach(o => { const k = codeStr(o); if (!freq.has(k)) freq.set(k, D.map(() => 0)); freq.get(k)[j]++; }));
+    const codes = [...freq.entries()].map(([k, v]) => ({k, v, tot: v.reduce((a, b) => a + b, 0), cat: catOf({b: +k[0], a: +k[1], l: +k[2], w: +k[3]})}))
+      .sort((x, y) => y.cat - x.cat || y.tot - x.tot || x.k.localeCompare(y.k));
+    h += apaTable(++t, 'Frecuencia de los códigos de postura observados en cada estación de trabajo',
+      [{t: 'Código'}, {t: 'Espalda'}, {t: 'Brazos'}, {t: 'Piernas'}, {t: 'Carga'}, {t: 'Categoría', n: 1}, ...D.map(d => ({t: `${L(d)}<br><i>n</i> (%)`, n: 1}))],
+      codes.map(r => ({c: [r.k, ...PARTS.map((p, i) => p.opts[+r.k[i] - 1]), r.cat, ...r.v.map((m, j) => m ? `${m} (${fmtP(m / D[j].n * 100)})` : '—')]})),
+      'Cada código combina los dígitos de espalda, brazos, piernas y carga. Ordenado de mayor a menor categoría y frecuencia total. — = código no observado en la estación.');
+  }
+  if (cshow('cmpBody')){
+    const prow = [];
+    PARTS.forEach((p, pi) => p.opts.forEach((name, i) => prow.push({c: [i ? '' : p.name, i + 1, name, ...D.map(d => { const v = d.parts[pi][i]; return v.m ? fmtP(v.pc) + (BODY[p.key] ? ` (${bodyCat(p.key, i, v.pc)})` : '') : '—'; })]})));
+    h += apaTable(++t, 'Porcentaje del tiempo en cada postura por parte del cuerpo en cada estación de trabajo',
+      [{t: 'Parte del cuerpo'}, {t: 'Código', n: 1}, {t: 'Postura'}, ...D.map(d => ({t: L(d), n: 1}))], prow,
+      'Entre paréntesis, la categoría de acción según el porcentaje del tiempo en la postura (Karhu et al., 1977); la carga no tiene esa clasificación. — = sin observaciones.');
+    PARTS.forEach((p, pi) => {
+      const cats = p.opts.map((o, i) => `${i + 1}. ${o}`), series = D.map(d => ({name: d.label, color: d.color, vals: d.parts[pi].map(v => v.pc)}));
+      h += apaFigure(++f, `Porcentaje del tiempo en cada postura de ${p.name.toLowerCase()} en cada estación de trabajo`, figGroup(cats, series, `Gráfico de barras agrupadas de ${p.name.toLowerCase()} por estación de trabajo`),
+        'Porcentaje de las observaciones de cada estación de trabajo en cada postura.', groupSpec(cats, series));
+    });
+  }
+  if (cshow('cmpAgree')){
+    const A = D.map(d => d.S.obs.filter(o => o.det));
+    if (A.some(a => a.length)){
+      const cell = (a, fn) => a.length ? `${fmtP(a.filter(fn).length / a.length * 100)} (${a.filter(fn).length} de ${a.length})` : '—';
+      const rows = [['Espalda', o => +o.det[0] === o.b], ['Brazos', o => +o.det[1] === o.a], ['Piernas', o => +o.det[2] === o.l], ['Código completo sin carga', o => o.det === `${o.b}${o.a}${o.l}`]];
+      h += apaTable(++t, 'Concordancia entre la propuesta automática y el código registrado en cada estación de trabajo',
+        [{t: 'Parte del cuerpo'}, ...D.map(d => ({t: `${L(d)}<br>% (<i>n</i>)`, n: 1}))], rows.map(([name, fn]) => ({c: [name, ...A.map(a => cell(a, fn))]})),
+        'Porcentaje de observaciones con propuesta automática de MediaPipe Pose en que la propuesta coincide con el código registrado. — = sin detección automática.');
+      D.forEach(d => {
+        const dm = d.S.obs.map((o, i) => [o, i]).filter(([o]) => o.dm); if (!dm.length) return;
+        const v = x => x == null ? '—' : x, pair = (a, b) => a == null ? '—' : `${a} / ${b}`;
+        h += apaTable(++t, `Mediciones de la detección automática en la estación de trabajo «${L(d)}»`,
+          [{t: 'Obs.', n: 1}, {t: 'Código registrado'}, {t: 'Tronco (°)', n: 1}, {t: 'Giro (°)', n: 1}, {t: 'Lateral (°)', n: 1}, {t: 'Brazos sobre el hombro', n: 1}, {t: 'Cuello (°)', n: 1}, {t: 'Rodillas izq./der. (°)', n: 1}, {t: 'Tobillos izq./der. (°)', n: 1}],
+          dm.map(([o, i]) => ({c: [i + 1, codeStr(o), o.dm.trunk, o.dm.twist, o.dm.side, o.dm.armsUp, v(o.dm.neck), pair(o.dm.kneeL, o.dm.kneeR), pair(o.dm.ankleL, o.dm.ankleR)]})),
+          'Ángulos estimados con MediaPipe Pose a partir de los puntos del cuerpo en 3D. — = no visible.');
+      });
+    }
+  }
+  h += apaRefs();
+  if (cshow('cmpImg')) D.forEach((d, j) => {
+    const items = d.S.obs.map((o, i) => [o, i]).filter(([o]) => o.img && !o.noRep && shown('imgCat' + catOf(o))).sort((x, y) => catOf(y[0]) - catOf(x[0]) || x[1] - y[1]);
+    if (!items.length) return;
+    const big = $('#printImgSize').value === 'big';
+    h += `<div class="card cmp-gal" data-set="${j}"><h2>${ico('image')}Imágenes de las observaciones — ${L(d)}</h2><div class="gallery${big ? ' big' : ''}">` +
+      items.map(([o, i]) => `<figure><img src="${o.img}" alt="" loading="lazy" style="display:block;width:100%"><figcaption>${catBadge(catOf(o), false)}<b>${codeStr(o)}</b><span class="muted">Obs. ${i + 1} · ${esc(pname(d.S, o.p))}${o.t != null ? ' · ' + fmtTime(o.t) : ''}</span><span class="big-desc">${esc(describe(codeStr(o)))}</span></figcaption></figure>`).join('') + '</div></div>';
   });
   return h;
 }
-// Barras horizontales agrupadas: una barra por proyecto en cada categoría (los nombres largos se reparten en varias líneas)
+// Barras horizontales agrupadas: una barra por estación en cada postura (los nombres largos se reparten en varias líneas)
 function figGroup(cats, series, label){
   const W = 640, R = 56, bh = 11, gap = 3, T = 10 + series.length * 18;
   const wr = cats.map(c => svgWrap(c, 26)), maxc = Math.max(8, ...wr.flat().map(l => l.length)), L = Math.min(250, 16 + maxc * 6.6), pw = W - L - R;
@@ -4368,21 +4454,40 @@ function figGroup(cats, series, label){
   s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${y}" stroke="#000"/><line x1="${L}" x2="${L + pw}" y1="${y}" y2="${y}" stroke="#000"/><text x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">Porcentaje de observaciones</text></svg>`;
   return s;
 }
+const cmpTitle = sets => `<h1>Comparación de estaciones de trabajo OWAS</h1><p class="muted" style="margin-top:0">${sets.map(s => esc(s.label)).join(' · ')}</p>`;
 async function printCompare(){
   const sets = cmpActive();
-  $('#print').innerHTML = `<h1>Comparación de proyectos OWAS</h1><p class="muted" style="margin-top:0">${sets.map(s => esc(s.label)).join(' · ')}</p>` + compareHTML(sets) + apaRefs();
+  $('#print').innerHTML = cmpTitle(sets) + compareHTML(sets);
+  await Promise.all([...$('#print').querySelectorAll('img')].map(img => img.complete ? null : new Promise(res => { img.onload = img.onerror = res; })));
   const pageTitle = document.title; document.title = 'Comparación OWAS - ' + sets.map(s => s.label).join(', ');
   window.print();
   document.title = pageTitle;
 }
 async function exportCompareDocx(){
   const sets = cmpActive(), inert = document.implementation.createHTMLDocument(''), box = inert.createElement('div');
-  box.innerHTML = `<h1>Comparación de proyectos OWAS</h1><p>${sets.map(s => esc(s.label)).join(' · ')}</p>` + compareHTML(sets) + apaRefs();
+  box.innerHTML = cmpTitle(sets) + compareHTML(sets);
+  box.querySelectorAll('svg.ico').forEach(s => s.remove());
   box.querySelectorAll('.apa tbody tr:last-child td').forEach(td => td.style.borderBottom = '1.5pt solid #000');
+  // Imágenes: pequeñas en una cuadrícula de dos por fila, o grandes, una por fila, cada una con su pie
+  const big = $('#printImgSize').value === 'big';
+  for (const gal of [...box.querySelectorAll('.cmp-gal')]){
+    const figs = [...gal.querySelectorAll('figure')], h2 = gal.querySelector('h2');
+    let g = `<h2>${h2 ? h2.textContent.trim() : 'Imágenes de las observaciones'}</h2>`;
+    const cell = async (fig, cls) => { const img = fig.querySelector('img'), [w, hh] = await imgSize(img.getAttribute('src')), W = big ? Math.round(Math.min(560, 560 * w / hh)) : Math.round(Math.min(265, 230 * w / hh));
+      return `<p style="margin:0 0 2pt"><img src="${img.getAttribute('src')}" width="${W}" height="${Math.round(W * hh / w)}"></p><p class="${cls}">${[...fig.querySelector('figcaption').children].filter(e => !e.classList.contains('cat')).map(e => e.innerHTML).join(' · ')}</p>`; };
+    if (big){ for (const fig of figs) g += await cell(fig, 'cap'); }
+    else {
+      g += '<table class="img-grid">';
+      for (let j = 0; j < figs.length; j += 2){ g += '<tr>'; for (const fig of [figs[j], figs[j + 1]]) g += fig ? `<td>${await cell(fig, 'cap-s')}</td>` : '<td></td>'; g += '</tr>'; }
+      g += '</table>';
+    }
+    gal.outerHTML = g;
+  }
+  await svgsToImages(box);
   downloadBlob(buildDocx(box), 'Comparación OWAS - ' + sets.map(s => s.label).join(', ').slice(0, 80).replace(/[\\/:*?"<>|]+/g, '-') + '.docx');
 }
 $('#cmpPrint').onclick = () => { let off = false; try{ off = localStorage.getItem('owasweb.pdftip') === 'off'; }catch(e){} printFn = printCompare; if (off) printCompare(); else { $('#pdfTipOff').checked = false; $('#pdfTip').showModal(); } };
-$('#cmpWord').onclick = () => { try{ exportCompareDocx(); }catch(e){ console.error(e); alert('No se pudo crear el documento de Word.'); } };
+$('#cmpWord').onclick = async () => { try{ await exportCompareDocx(); }catch(e){ console.error(e); alert('No se pudo crear el documento de Word.'); } };
 // Ajustes de resultados: qué se muestra y se incluye en el informe; se recuerdan en este navegador
 const RES_IDS = ['printBg', 'showCat', 'printGuide', 'showTasks', 'showCodes', 'showBody', 'showAgree', 'printImg', 'printApa', 'imgCat1', 'imgCat2', 'imgCat3', 'imgCat4'];
 try{
@@ -4416,7 +4521,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <li>Al volver a un fotograma o una foto ya registrados, sus códigos quedan bloqueados. El lápiz (tecla <span class="kbd">E</span>) los desbloquea para corregirlos: cámbielos y pulse <b>Guardar cambios</b>. La papelera (tecla <span class="kbd">Supr</span>) elimina la observación de ese fotograma o, si no hay ninguna, deshace la última. Los cambios se ven al momento en la barra de tiempo, la lista de observaciones y los resultados.</li>
 <li>Cada observación guarda cómo se detectó la postura (qué persona, de izquierda a derecha, si había varias; o si se marcó «No detectar»). <b>Actualizar imágenes</b>, en «Imágenes de las observaciones», vuelve a detectar y dibujar todas las imágenes con los ajustes actuales de detección, analizando a la misma persona; los códigos no cambian. Necesita los videos o las fotografías cargados. Al ampliar una imagen, <b>Copiar imagen</b> y <b>Guardar imagen</b> la llevan a otro programa o a un archivo .jpg, con una franja debajo con el número de la observación, su código, su categoría de riesgo, la postura y la tarea.</li>
 <li>Consulte <b>3 · Resultados</b>: categorías de acción, partes del cuerpo y tablas APA, que se actualizan solos al guardar cada postura. Puede ver todo el material, una tarea o varias tareas a la vez (lista «Material»). En <b>Ajustes de resultados</b> se desmarcan los resultados que no se quieren mostrar ni incluir en el informe (impresión, PDF y Word), y se eligen las categorías cuyas imágenes se muestran. Una imagen concreta se quita con la × que tiene encima o con la columna «Informe» de la lista de observaciones.</li>
-<li><b>Comparar proyectos</b> compara los resultados del proyecto abierto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo: categorías de acción y tiempo en cada postura de cada proyecto, en tablas y figuras APA, con su propio informe para imprimir, PDF y Word. Cada proyecto conserva sus datos.</li>
+<li><b>Comparar proyectos</b> compara los resultados del proyecto abierto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo, con los mismos resultados del informe de un proyecto (información general, categorías de acción, guía, frecuencia por tarea, códigos, partes del cuerpo, detección automática e imágenes), en tablas y figuras APA y con su propio informe para imprimir, PDF y Word. Cada proyecto aparece con el nombre de su estación de trabajo y conserva sus datos. En «Ajustes de la comparación» se quitan los resultados que no se quieren.</li>
 <li>Use <b>Guardar</b> para crear un archivo .OWS compatible con el WinOWAS original (o un proyecto .owsp con las imágenes), e <b>Imprimir</b> para imprimir o guardar en PDF (en «Destino», elija «Guardar como PDF», no la impresora «Microsoft Print to PDF», que convierte el texto en dibujos y hace que algunas letras se vean más gruesas). La primera vez, <b>Guardar</b> abre el explorador para elegir el nombre y la carpeta; después sobrescribe ese mismo archivo, con un aviso, sin volver a preguntar. <b>Guardar como</b> siempre abre el explorador. Las tareas no se pueden repetir: si dos tienen el mismo nombre, se avisa.</li>
 <li>En <b>Exportar resultados</b>, las posturas detectadas también se pueden llevar a OpenSim (.trc y .mot) y a 3DSSPP, el programa de análisis biomecánico de la Universidad de Míchigan: como archivo de ubicaciones <b>.sloc</b> (<i>Animation → Import LOC File</i>), como <b>archivo de lote</b> que analiza cada observación con la persona y la carga indicadas (<i>Task Input → Run Batch File</i>) o como <b>.c3d</b> con los 21 centros articulares que pide 3DSSPP (<i>Animation → Import C3D File</i>), que también abren OpenSim y otros programas. La carga de cada observación puede tomarse de su código OWAS. Se pueden exportar todas las observaciones, solo las marcadas con las casillas de la lista de observaciones o solo las de ciertas categorías de riesgo. La cabeza, C7/T1, el esternón, L5/S1 y el centro de agarre se estiman a partir de los puntos detectados: revise las posturas en 3DSSPP antes de usar sus resultados. 3DSSPP es software de la University of Michigan. OWAS Web no está afiliada a ella ni incluye 3DSSPP: los archivos siguen el formato de importación descrito en el manual de 3DSSPP 7.1, y su uso requiere la licencia correspondiente de 3DSSPP. C3D es un formato abierto (c3d.org).</li></ol>
 <h3>Categorías de acción</h3>
@@ -4452,7 +4557,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.52 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.53 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
