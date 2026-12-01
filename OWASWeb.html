@@ -247,6 +247,9 @@ input[type=text],input[type=number],select{width:100%;padding:8px 10px;border:1p
 .refresh-box{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:10px 14px;max-width:min(560px,94vw)}
 .refresh-box[hidden]{display:none}
 .refresh-box progress{width:160px}
+dialog#cmpDlg{max-width:min(720px,94vw)}
+.cmp-row{display:grid;grid-template-columns:auto minmax(160px,1fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line-soft)}
+.cmp-row input[type=text]{width:100%}
 .vis-scope{display:flex;flex-direction:column;gap:4px;margin:2px 0 8px}
 .vis-scope label{display:flex;gap:6px;align-items:center}
 .vis-scope .btn{min-height:26px;padding:2px 8px;margin-left:4px}
@@ -525,6 +528,7 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
     <button class="ico-btn" data-act="join" data-icon="join" title="Unir archivo: añadir las observaciones de otro archivo">Unir archivo</button>
     <button class="ico-btn" data-act="save" data-icon="save" title="Guardar">Guardar</button>
     <button class="ico-btn" data-act="saveas" data-icon="saveas" title="Guardar como">Guardar como</button>
+    <button class="ico-btn" data-act="compare" data-icon="compare" title="Comparar los resultados de este proyecto con otros proyectos">Comparar proyectos</button>
     <button data-act="print" data-icon="print" title="Imprimir o guardar en PDF">Imprimir resultados</button>
     <button data-act="export" data-icon="download" title="Exportar los resultados a PDF o Word">Exportar resultados</button>
     <button class="ico-btn" data-act="theme" id="themeBtn" title="Tema oscuro">Tema oscuro</button>
@@ -741,6 +745,12 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
     <div id="bodyparts"></div>
   </section>
 
+  <section class="tab on" id="tab-comparar" hidden>
+    <h1 class="sec-title"><span>⇄</span>Comparación de proyectos</h1>
+    <div class="filter"><button class="btn" id="cmpEdit" data-icon="compare">Proyectos que se comparan</button><button class="btn" id="cmpPrint" data-icon="print">Imprimir o PDF</button><button class="btn" id="cmpWord" data-icon="fileText">Word (.docx)</button><button class="btn" id="cmpHide" data-icon="close">Quitar la comparación</button></div>
+    <div id="compare"></div>
+  </section>
+
   <section class="tab on" id="tab-lista">
     <h1 class="sec-title"><span>4</span>Observaciones</h1>
     <div class="card">
@@ -771,8 +781,12 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
   <h2 id="exportTitle">Exportar resultados</h2>
   <p class="small muted" style="margin-top:-4px">Se exporta el mismo informe que al imprimir, según las casillas de la sección «Resultados».</p>
   <div class="export-opt">
-    <button class="btn primary" id="expWord" data-icon="fileText">Word (.doc)</button>
-    <p class="small muted">Descarga un documento para Microsoft Word con la información general, las tablas y figuras APA y las imágenes de las observaciones. Desde Word puede guardarse como .docx.</p>
+    <button class="btn primary" id="expDocx" data-icon="fileText">Word (.docx)</button>
+    <p class="small muted">Documento de Word con la información general, las tablas y figuras APA y las imágenes de las observaciones. Las gráficas son gráficos de Word editables: clic derecho → «Editar datos» para cambiar sus valores, colores o títulos.</p>
+  </div>
+  <div class="export-opt">
+    <button class="btn" id="expWord" data-icon="fileText">Word 97-2003 (.doc)</button>
+    <p class="small muted">Formato anterior: las gráficas van como imágenes.</p>
   </div>
   <div class="export-opt">
     <button class="btn primary" id="expPdf" data-icon="print">PDF</button>
@@ -841,6 +855,13 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
   <div class="vctrl"><button class="btn" id="expClose" data-icon="close">Cerrar</button></div>
 </dialog>
 <div class="mark-preview" id="markPreview" aria-hidden="true" hidden></div>
+<dialog id="cmpDlg" aria-labelledby="cmpTitle">
+  <h2 id="cmpTitle">Comparar proyectos</h2>
+  <p class="small muted" style="margin-top:0">Compare los resultados de este proyecto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo. Puede añadir varios a la vez. Cada proyecto conserva sus datos: los que se añaden aquí solo se leen para la comparación y no cambian el proyecto abierto. Escriba el nombre con el que aparecerá cada uno.</p>
+  <div id="cmpList"></div>
+  <div class="vctrl"><button class="btn" id="cmpAdd" data-icon="plus">Añadir proyectos…</button><button class="btn primary" id="cmpShow" data-icon="chart">Ver la comparación</button><button class="btn" id="cmpClose" data-icon="close">Cerrar</button></div>
+  <input type="file" id="cmpFiles" accept=".owsp,.ows,.OWS" multiple hidden>
+</dialog>
 <dialog id="pdfTip" aria-labelledby="pdfTipTitle">
   <h2 id="pdfTipTitle">Guardar el informe como PDF</h2>
   <p style="margin-top:0">En el diálogo de impresión que se abrirá, en <b>«Destino»</b>, elija <b>«Guardar como PDF»</b> y pulse <b>«Guardar»</b>.</p>
@@ -910,6 +931,7 @@ const ICONS = {
   help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
   plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  compare:'<path d="M5 3v18"/><path d="M19 3v18"/><path d="M9 8h6"/><path d="m13 5 3 3-3 3"/><path d="M15 16H9"/><path d="m11 13-3 3 3 3"/>',
   play:'<path d="M6 3.9a1 1 0 0 1 1.5-.87l11.5 7.1a1 1 0 0 1 0 1.74L7.5 20.97A1 1 0 0 1 6 20.1z"/>',
   stop:'<rect x="5" y="5" width="14" height="14" rx="2"/>',
   check:'<path d="M20 6 9 17l-5-5"/>',
@@ -3073,7 +3095,7 @@ function describe(k){ return PARTS.map((p,i) => `${p.name}: ${k[i]} ${p.opts[k[i
 // Aviso cuando hay resultados ocultos (las tablas de la detección automática ya vienen ocultas)
 const hiddenNote = () => ['showCat', 'printGuide', 'showTasks', 'showCodes', 'showBody', 'printImg', 'printApa', 'imgCat1', 'imgCat2', 'imgCat3', 'imgCat4'].some(id => !shown(id))
   ? '<p class="small muted">Hay resultados ocultos: se eligen en «Ajustes de resultados».</p>' : '';
-function renderResults(){ fillPhaseFilters(); $('#results').innerHTML = hiddenNote() + resultsHTML() + (shown('printApa') ? apaCard('cat') : ''); }
+function renderResults(){ fillPhaseFilters(); $('#results').innerHTML = hiddenNote() + resultsHTML() + (shown('printApa') ? apaCard('cat') : ''); if (cmpVisible) renderCompare(); }
 
 function bodyHTML(){
   const list = filtered(), n = list.length;
@@ -3111,8 +3133,8 @@ function apaTable(num, title, head, rows, note){
     <tbody>${rows.map(r => `<tr${r.total ? ' class="total"' : ''}>${r.c.map((c, i) => `<td${head[i].n ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>${note ? `<p class="apa-note"><i>Nota.</i> ${note}</p>` : ''}</figure>`;
 }
-function apaFigure(num, title, svg, note){
-  return `<figure class="apa"><p class="apa-num">Figura ${num}</p><p class="apa-title">${title}</p>${svg}${note ? `<p class="apa-note"><i>Nota.</i> ${note}</p>` : ''}</figure>`;
+function apaFigure(num, title, svg, note, chart){
+  return `<figure class="apa"${chart ? ` data-chart="${esc(JSON.stringify(chart))}"` : ''}><p class="apa-num">Figura ${num}</p><p class="apa-title">${title}</p>${svg}${note ? `<p class="apa-note"><i>Nota.</i> ${note}</p>` : ''}</figure>`;
 }
 const svgOpen = (w, h, label) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#000">`;
 
@@ -3134,48 +3156,55 @@ function figCategories(c, n){
   return s;
 }
 // Figura: barras apiladas al 100 % con la distribución de categorías en cada tarea
-function figPhases(){
-  const rows = S.phases.map((p, i) => { const l = S.obs.filter(o => o.p === i); return {name: phaseName(i), n: l.length, c: catCounts(l)}; });
-  const W = 640, L = 150, R = 16, T = 40, rh = 34, pw = W - L - R, H = T + rows.length * rh + 46;
-  let s = svgOpen(W, H, 'Gráfico de barras apiladas de las categorías de acción por tarea');
-  CATS.forEach((k, i) => { const x = L + i * (pw / 4); s += `<rect x="${x}" y="8" width="14" height="14" fill="${CAT_HEX[i]}" stroke="#000" stroke-width="0.6"/><text x="${x + 20}" y="20">Categoría ${i + 1}</text>`; });
+const phaseRows = () => S.phases.map((p, i) => { const l = S.obs.filter(o => o.p === i); return {name: phaseName(i), n: l.length, c: catCounts(l)}; });
+function figPhases(){ return figStack(phaseRows(), 'Porcentaje de observaciones de la tarea', 'Gráfico de barras apiladas de las categorías de acción por tarea'); }
+// Barras apiladas de las cuatro categorías por fila (tarea o proyecto). Los nombres largos se reparten en varias líneas: nunca se recortan
+function figStack(rows, axis, label){
+  const W = 640, R = 16, T = 40;
+  const wr = rows.map(r => svgWrap(r.name, 24)), maxc = Math.max(8, ...wr.flat().map(l => l.length)), L = Math.min(260, 16 + maxc * 6.6), pw = W - L - R;
+  const rh = wr.map(l => Math.max(34, l.length * 15 + 14)), H = T + rh.reduce((a, b) => a + b, 0) + 46;
+  let s = svgOpen(W, H, label);
+  CATS.forEach((k, i) => { const x = 16 + i * ((W - 32) / 4); s += `<rect x="${x}" y="8" width="14" height="14" fill="${CAT_HEX[i]}" stroke="#000" stroke-width="0.6"/><text x="${x + 20}" y="20">Categoría ${i + 1}</text>`; });
+  let yy = T;
   rows.forEach((r, j) => {
-    const yy = T + j * rh; let x = L;
-    s += `<text x="${L - 8}" y="${yy + 19}" text-anchor="end">${esc(r.name.length > 20 ? r.name.slice(0, 19) + '…' : r.name)}</text>`;
+    const h = rh[j], mid = yy + h / 2; let x = L;
+    wr[j].forEach((ln, k) => { s += `<text x="${L - 8}" y="${mid - (wr[j].length - 1) * 7.5 + k * 15 + 4}" text-anchor="end">${esc(ln)}</text>`; });
     r.c.forEach((k, i) => {
       if (!r.n || !k) return;
       const w = k / r.n * pw;
-      s += `<rect x="${x}" y="${yy + 4}" width="${w}" height="${rh - 10}" fill="${CAT_HEX[i]}" stroke="#000" stroke-width="0.6"/>`;
-      if (k / r.n >= 0.1) s += `<text x="${x + w / 2}" y="${yy + 19}" text-anchor="middle" fill="${i === 0 || i === 3 ? '#fff' : '#000'}">${fmtP(k / r.n * 100)}</text>`;
+      s += `<rect x="${x}" y="${mid - 12}" width="${w}" height="24" fill="${CAT_HEX[i]}" stroke="#000" stroke-width="0.6"/>`;
+      if (k / r.n >= 0.1) s += `<text x="${x + w / 2}" y="${mid + 4}" text-anchor="middle" fill="${i === 0 || i === 3 ? '#fff' : '#000'}">${fmtP(k / r.n * 100)}</text>`;
       x += w;
     });
+    yy += h;
   });
-  const yb = T + rows.length * rh;
-  for (let v = 0; v <= 100; v += 25){ const x = L + v / 100 * pw; s += `<line x1="${x}" x2="${x}" y1="${yb}" y2="${yb + 5}" stroke="#000"/><text x="${x}" y="${yb + 19}" text-anchor="middle">${v}</text>`; }
-  s += `<line x1="${L}" x2="${L + pw}" y1="${yb}" y2="${yb}" stroke="#000"/><text x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">Porcentaje de observaciones de la tarea</text></svg>`;
+  for (let v = 0; v <= 100; v += 25){ const x = L + v / 100 * pw; s += `<line x1="${x}" x2="${x}" y1="${yy}" y2="${yy + 5}" stroke="#000"/><text x="${x}" y="${yy + 19}" text-anchor="middle">${v}</text>`; }
+  s += `<line x1="${L}" x2="${L + pw}" y1="${yy}" y2="${yy}" stroke="#000"/><text x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">${esc(axis)}</text></svg>`;
   return s;
 }
-// Figura: porcentaje del tiempo en cada postura, agrupado por parte del cuerpo
+const bodyRows = list => { const n = list.length, rows = []; PARTS.forEach(p => { rows.push({head: p.name}); p.opts.forEach((name, i) => {
+  const f = list.filter(o => o[p.key] === i + 1).length, pc = n ? f / n * 100 : 0;
+  rows.push({part: p.name, label: `${i + 1}. ${name}`, pc, k: BODY[p.key] && f ? bodyCat(p.key, i, pc) : 0}); }); }); return rows; };
+const bodySpec = list => { const rows = bodyRows(list).filter(r => !r.head);
+  return {type: 'bar', cats: rows.map(r => `${r.part}: ${r.label}`), yTitle: 'Porcentaje de observaciones', h: 2.5 + rows.length * 0.6,
+    series: [{name: 'Porcentaje de observaciones', vals: rows.map(r => r1(r.pc)), colors: rows.map(r => r.k ? CAT_HEX[r.k - 1] : '#9a9a9a')}]}; };
 function figBody(list){
-  const n = list.length, W = 680, L = 250, R = 110, rh = 22, pw = W - L - R;
-  const rows = [];
-  PARTS.forEach(p => { rows.push({head: p.name}); p.opts.forEach((name, i) => {
-    const f = list.filter(o => o[p.key] === i + 1).length, pc = n ? f / n * 100 : 0;
-    rows.push({label: `${i + 1}. ${name}`, pc, k: BODY[p.key] && f ? bodyCat(p.key, i, pc) : 0});
-  }); });
-  const T = 10, H = T + rows.length * rh + 46;
+  const rows = bodyRows(list), W = 680, R = 110, T = 10;
+  const wr = rows.map(r => r.head ? [r.head] : svgWrap(r.label, 34)), maxc = Math.max(8, ...wr.flat().map(l => l.length)), L = Math.min(300, 16 + maxc * 6.6), pw = W - L - R;
+  const rh = rows.map((r, j) => r.head ? 22 : Math.max(22, wr[j].length * 14 + 8)), H = T + rh.reduce((a, b) => a + b, 0) + 46;
   let s = svgOpen(W, H, 'Gráfico de barras horizontales del porcentaje del tiempo en cada postura por parte del cuerpo');
+  let yy = T;
   rows.forEach((r, j) => {
-    const yy = T + j * rh;
-    if (r.head){ s += `<text x="4" y="${yy + 16}" font-weight="700">${r.head}</text>`; return; }
+    const h = rh[j], mid = yy + h / 2;
+    if (r.head){ s += `<text x="4" y="${yy + 16}" font-weight="700">${r.head}</text>`; yy += h; return; }
     const w = r.pc / 100 * pw;
-    s += `<text x="${L - 8}" y="${yy + 15}" text-anchor="end">${esc(r.label)}</text>`;
-    if (w > 0) s += `<rect x="${L}" y="${yy + 4}" width="${w}" height="${rh - 8}" fill="${r.k ? CAT_HEX[r.k - 1] : '#9a9a9a'}" stroke="#000" stroke-width="0.6"/>`;
-    s += `<text x="${L + w + 6}" y="${yy + 15}">${fmtP(r.pc)} %${r.k ? ` (cat. ${r.k})` : ''}</text>`;
+    wr[j].forEach((ln, k) => { s += `<text x="${L - 8}" y="${mid - (wr[j].length - 1) * 7 + k * 14 + 4}" text-anchor="end">${esc(ln)}</text>`; });
+    if (w > 0) s += `<rect x="${L}" y="${mid - 7}" width="${w}" height="14" fill="${r.k ? CAT_HEX[r.k - 1] : '#9a9a9a'}" stroke="#000" stroke-width="0.6"/>`;
+    s += `<text x="${L + w + 6}" y="${mid + 4}">${fmtP(r.pc)} %${r.k ? ` (cat. ${r.k})` : ''}</text>`;
+    yy += h;
   });
-  const yb = T + rows.length * rh;
-  for (let v = 0; v <= 100; v += 25){ const x = L + v / 100 * pw; s += `<line x1="${x}" x2="${x}" y1="${yb}" y2="${yb + 5}" stroke="#000"/><text x="${x}" y="${yb + 19}" text-anchor="middle">${v}</text>`; }
-  s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${yb}" stroke="#000"/><line x1="${L}" x2="${L + pw}" y1="${yb}" y2="${yb}" stroke="#000"/>`;
+  for (let v = 0; v <= 100; v += 25){ const x = L + v / 100 * pw; s += `<line x1="${x}" x2="${x}" y1="${yy}" y2="${yy + 5}" stroke="#000"/><text x="${x}" y="${yy + 19}" text-anchor="middle">${v}</text>`; }
+  s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${yy}" stroke="#000"/><line x1="${L}" x2="${L + pw}" y1="${yy}" y2="${yy}" stroke="#000"/>`;
   s += `<text x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">Porcentaje de observaciones</text></svg>`;
   return s;
 }
@@ -3243,7 +3272,9 @@ function apaSections(){
     [...CATS.map((k, i) => ({c: [`${i + 1}. ${k.t}`, k.d, c[i], fmtP(c[i] / n * 100)]})), {total: 1, c: ['Total', '', n, fmtP(100)]}],
     `${base}. Categorías según el método OWAS (Karhu et al., 1977).`);
   cat += apaFigure(++f, 'Porcentaje de observaciones en cada categoría de acción', figCategories(c, n),
-    `${base}. El color indica la categoría de acción.`);
+    `${base}. El color indica la categoría de acción.`,
+    {type: 'col', cats: CATS.map((k, i) => `Categoría ${i + 1} (${k.t.toLowerCase()})`), xTitle: 'Categoría de acción', yTitle: 'Porcentaje de observaciones', h: 8.5,
+     series: [{name: 'Porcentaje de observaciones', vals: c.map(x => n ? r1(x / n * 100) : 0), colors: CAT_HEX}]});
   }
 
   if (!phaseSel && shown('showTasks')){
@@ -3260,7 +3291,7 @@ function apaSections(){
         return {c: [esc(phaseName(i)), m, fmtP(m / n * 100), ...cc.map(x => m ? fmtP(x / m * 100) : '—')]}; }),
       `Los porcentajes de cada categoría se calculan sobre las observaciones de la tarea. — = tarea sin observaciones.`);
     cat += apaFigure(++f, 'Distribución de las categorías de acción en cada tarea', figPhases(),
-      `Cada barra suma el 100 % de las observaciones de la tarea. Se omiten las etiquetas de los valores menores de 10 %.`);
+      `Cada barra suma el 100 % de las observaciones de la tarea. Se omiten las etiquetas de los valores menores de 10 %.`, stackSpec(phaseRows(), 'Porcentaje de observaciones de la tarea'));
   }
 
   const freq = new Map(); list.forEach(o => { const k = codeStr(o); freq.set(k, (freq.get(k) || 0) + 1); });
@@ -3280,7 +3311,7 @@ function apaSections(){
     [{t: 'Parte del cuerpo'}, {t: 'Código', n: 1}, {t: 'Postura'}, {t: '<i>n</i>', n: 1}, {t: '%', n: 1}, {t: 'Categoría', n: 1}],
     rows, `${base}. La categoría de cada postura depende del porcentaje del tiempo que se mantiene (Karhu et al., 1977). La carga no tiene clasificación por tiempo. — = no aplica o sin observaciones.`);
   if (shown('showBody')) body += apaFigure(++f, 'Porcentaje del tiempo en cada postura de espalda, brazos, piernas y carga', figBody(list),
-    `${base}. El color y la etiqueta indican la categoría de acción según el tiempo en la postura. Las barras grises corresponden a la carga, que no tiene esa clasificación.`);
+    `${base}. El color y la etiqueta indican la categoría de acción según el tiempo en la postura. Las barras grises corresponden a la carga, que no tiene esa clasificación.`, bodySpec(list));
 
   const d = list.filter(o => o.det);
   if (d.length && $('#showAgree').checked){
@@ -3373,11 +3404,14 @@ $('#expClose').onclick = () => $('#exportDlg').close();
 $('#expPdf').onclick = () => {
   $('#exportDlg').close();
   let off = false; try{ off = localStorage.getItem('owasweb.pdftip') === 'off'; }catch(e){}
+  printFn = doPrint;
   if (off) doPrint(); else { $('#pdfTipOff').checked = false; $('#pdfTip').showModal(); }
 };
-$('#pdfTipGo').onclick = () => { try{ if ($('#pdfTipOff').checked) localStorage.setItem('owasweb.pdftip', 'off'); }catch(e){} $('#pdfTip').close(); doPrint(); };
+let printFn = null;
+$('#pdfTipGo').onclick = () => { try{ if ($('#pdfTipOff').checked) localStorage.setItem('owasweb.pdftip', 'off'); }catch(e){} $('#pdfTip').close(); (printFn || doPrint)(); };
 $('#pdfTipCancel').onclick = () => $('#pdfTip').close();
 $('#expWord').onclick = () => exportWord();
+$('#expDocx').onclick = () => exportDocx();
 $('#expTrc').onclick = () => exportTRC();
 // ---- Exportar a OpenSim: marcadores 3D en formato TRC ----
 // Índices de MediaPipe Pose y nombres de los marcadores
@@ -3961,11 +3995,8 @@ table{border-collapse:collapse;margin:0 0 4pt} th,td{padding:2pt 7pt;vertical-al
 .apa-num{font-weight:bold;margin:14pt 0 0} .apa-title{font-style:italic;margin:0 0 6pt} .apa-note{margin:4pt 0 12pt}
 .apa-refs h3{text-align:center;font-size:12pt;margin:18pt 0 6pt} .apa-refs p{margin-left:36pt;text-indent:-36pt}
 .bg th{text-align:left;padding-right:14pt;font-weight:bold} .cap{font-size:10pt;margin:2pt 0 12pt}`;
-async function exportWord(){
-  const btn = $('#expWord'); btn.disabled = true; $('#expStatus').textContent = 'Preparando el documento…';
-  try{
-    const parts = [];
-    const addPart = (type, b64) => { const loc = `file:///C:/owasweb/img${parts.length + 1}.${type === 'image/png' ? 'png' : 'jpg'}`; parts.push({loc, type, b64}); return loc; };
+// Informe para Word: en un documento inerte (no carga imágenes), con las imágenes como data URL y las figuras como SVG
+async function reportBox(){
     const list = filtered(), apa = apaSections();
     let html = `<h1>OWAS Web — ${esc(fileName || 'Estudio OWAS')}</h1><p>${esc(S.bg[2] || '')}</p>`;
     if ($('#printBg').checked) html += `<h2>Información general</h2><table class="bg">` + BG_LABELS.map((l, i) => `<tr><th>${l}</th><td>${esc(S.bg[i] || '')}</td></tr>`).join('') + `<tr><th>Intervalo de tiempo</th><td>${fmtNum(S.interval)} s</td></tr></table>`;
@@ -3974,15 +4005,9 @@ async function exportWord(){
       html += `<h2>Cómo interpretar las categorías de acción OWAS</h2>${figGuide()}<ul>${g.querySelector('.guide-list').innerHTML}</ul><p>${g.querySelector('p').innerHTML}</p>`;
     }
     if (shown('printApa') && (apa.cat || apa.body)) html += `<h2>Tablas y figuras</h2>${apa.cat}${apa.body}${apaRefs()}`;
-    // Documento inerte: el navegador no intenta cargar las rutas de imagen del .doc
     const inert = document.implementation.createHTMLDocument(''), box = inert.createElement('div'); box.innerHTML = html;
     // Bordes que Word no aplica con :last-child
     box.querySelectorAll('.apa tbody tr:last-child td').forEach(td => td.style.borderBottom = '1.5pt solid #000');
-    for (const svg of [...box.querySelectorAll('svg')]){
-      const png = await svgToPng(svg), img = inert.createElement('img');
-      img.src = addPart('image/png', png.b64); img.width = 560; img.height = Math.round(560 * png.h / png.w);   // ancho útil con margen normal
-      svg.replaceWith(img);
-    }
     if ($('#printImg').checked){
       const items = list.map(o => [o, S.obs.indexOf(o)]).filter(([o]) => repImg(o)).sort((x, y) => catOf(y[0]) - catOf(x[0]) || x[1] - y[1]);
       if (items.length){
@@ -3994,7 +4019,7 @@ async function exportWord(){
           // Grandes: una por fila, al ancho útil de la página (unos 560 px) y sin pasar de unos 15 cm de alto
           for (const [o, i] of items){
             const [w, h] = await imgSize(o.img), W = Math.round(Math.min(560, 560 * w / h)), H = Math.round(W * h / w);
-            g += `<p style="page-break-inside:avoid;page-break-after:avoid"><img src="${addPart('image/jpeg', o.img.split(',')[1])}" width="${W}" height="${H}"></p>` + cap(o, i, 'cap');
+            g += `<p style="page-break-inside:avoid;page-break-after:avoid"><img src="${o.img}" width="${W}" height="${H}"></p>` + cap(o, i, 'cap');
           }
         } else {
           // Pequeñas: cuadrícula de dos por fila (una tabla sin bordes), cada una con su pie
@@ -4004,7 +4029,7 @@ async function exportWord(){
             for (const it of [items[j], items[j + 1]]){
               if (!it){ g += '<td width="50%"></td>'; continue; }
               const [o, i] = it, [w, h] = await imgSize(o.img), W = Math.round(Math.min(265, 230 * w / h)), H = Math.round(W * h / w);
-              g += `<td width="50%" valign="top" style="padding:0 6pt 10pt 0"><p style="margin:0 0 2pt"><img src="${addPart('image/jpeg', o.img.split(',')[1])}" width="${W}" height="${H}"></p>${cap(o, i, 'cap-s')}</td>`;
+              g += `<td width="50%" valign="top" style="padding:0 6pt 10pt 0"><p style="margin:0 0 2pt"><img src="${o.img}" width="${W}" height="${H}"></p>${cap(o, i, 'cap-s')}</td>`;
             }
             g += '</tr>';
           }
@@ -4013,6 +4038,21 @@ async function exportWord(){
         box.insertAdjacentHTML('beforeend', g);
       }
     }
+    return box;
+}
+// Word 97-2003 (.doc): HTML con sus imágenes (MHTML); las figuras van como imágenes
+async function exportWord(){
+  const btn = $('#expWord'); btn.disabled = true; $('#expStatus').textContent = 'Preparando el documento…';
+  try{
+    const parts = [];
+    const addPart = (type, b64) => { const loc = `file:///C:/owasweb/img${parts.length + 1}.${type === 'image/png' ? 'png' : 'jpg'}`; parts.push({loc, type, b64}); return loc; };
+    const box = await reportBox(), inert = box.ownerDocument;
+    for (const svg of [...box.querySelectorAll('svg')]){
+      const png = await svgToPng(svg), img = inert.createElement('img');
+      img.src = addPart('image/png', png.b64); img.width = 560; img.height = Math.round(560 * png.h / png.w);   // ancho útil con margen normal
+      svg.replaceWith(img);
+    }
+    box.querySelectorAll('img').forEach(img => { const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(img.getAttribute('src') || ''); if (m) img.setAttribute('src', addPart(m[1], m[2])); });
     const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>OWAS Web</title>
 <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
 <style>${WORD_CSS}</style></head><body><div class="WordSection1">${box.innerHTML}</div></body></html>`;
@@ -4027,6 +4067,322 @@ async function exportWord(){
     console.error(e); $('#expStatus').innerHTML = '<span class="warn-box">No se pudo crear el documento de Word.</span>';
   }finally{ btn.disabled = false; }
 }
+// Word (.docx): las figuras de datos son gráficos de Word editables
+async function exportDocx(){
+  const btn = $('#expDocx'); btn.disabled = true; $('#expStatus').textContent = 'Preparando el documento…';
+  try{
+    const box = await reportBox();
+    await svgsToImages(box);
+    downloadBlob(buildDocx(box), (fileName || 'estudio').replace(/\.(ows|owsp)$/i, '') + ' - resultados.docx');
+    $('#expStatus').textContent = 'Documento descargado. Las gráficas son gráficos de Word: clic derecho → «Editar datos» para cambiarlos.';
+  }catch(e){
+    console.error(e); $('#expStatus').innerHTML = '<span class="warn-box">No se pudo crear el documento de Word.</span>';
+  }finally{ btn.disabled = false; }
+}
+// ---- Word (.docx) con gráficas de Word editables ----
+// El .docx es un ZIP con XML (Office Open XML). Las figuras de datos se escriben como gráficos de Word con sus datos en una
+// hoja de Excel incrustada (clic derecho → «Editar datos»); el resto del informe (títulos, tablas APA e imágenes) se copia del HTML
+const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const b64bytes = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+// ZIP sin compresión
+function zipBytes(files){
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files){
+    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 0x21, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(14, 0x21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const csize = central.reduce((s, u) => s + u.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  const all = [...parts, ...central, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((s, u) => s + u.length, 0));
+  let p = 0; for (const u of all){ out.set(u, p); p += u.length; }
+  return out;
+}
+const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const rels = list => XML_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + list.join('') + '</Relationships>';
+// Hoja de Excel con los datos de una gráfica
+function xlsxBytes(rows){
+  const col = i => String.fromCharCode(65 + i);
+  const sheet = XML_HEAD + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+    rows.map((r, j) => `<row r="${j + 1}">` + r.map((v, i) => typeof v === 'number' ? `<c r="${col(i)}${j + 1}"><v>${v}</v></c>` : `<c r="${col(i)}${j + 1}" t="inlineStr"><is><t>${xe(v)}</t></is></c>`).join('') + '</row>').join('') + '</sheetData></worksheet>';
+  return zipBytes([
+    {name: '[Content_Types].xml', data: XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'},
+    {name: '_rels/.rels', data: rels([`<Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="xl/workbook.xml"/>`])},
+    {name: 'xl/workbook.xml', data: XML_HEAD + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL_NS}"><sheets><sheet name="Hoja1" sheetId="1" r:id="rId1"/></sheets></workbook>`},
+    {name: 'xl/_rels/workbook.xml.rels', data: rels([`<Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>`])},
+    {name: 'xl/worksheets/sheet1.xml', data: sheet}]);
+}
+// Gráfico de barras de Word. sp: {type: 'col' | 'bar' | 'stack' | 'barGroup', cats, series: [{name, vals, color, colors, ink}], xTitle, yTitle, h}
+function chartXml(sp){
+  const horiz = sp.type !== 'col', stacked = sp.type === 'stack', last = sp.cats.length + 1, col = i => String.fromCharCode(66 + i);
+  const hex = h => h.replace('#', '').toUpperCase();
+  const fill = h => `<a:solidFill><a:srgbClr val="${hex(h)}"/></a:solidFill><a:ln w="6350"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`;
+  const strCache = arr => `<c:strCache><c:ptCount val="${arr.length}"/>${arr.map((v, i) => `<c:pt idx="${i}"><c:v>${xe(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const numCache = arr => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${arr.length}"/>${arr.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const txt = (sz, color) => `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}"${color ? '' : ''}>${color ? `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>` : ''}</a:defRPr></a:pPr><a:endParaRPr lang="es-ES"/></a:p></c:txPr>`;
+  const dl = s => `<c:dLbls>${stacked ? s.vals.map((v, j) => v < 10 ? `<c:dLbl><c:idx val="${j}"/><c:delete val="1"/></c:dLbl>` : '').join('') : ''}<c:numFmt formatCode="0.0" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txt(900, stacked ? s.ink || '000000' : '')}<c:dLblPos val="${stacked ? 'ctr' : 'outEnd'}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+  const ser = sp.series.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>Hoja1!$${col(i)}$1</c:f>${strCache([s.name])}</c:strRef></c:tx>` +
+    `<c:spPr>${fill(s.color || '#4472C4')}</c:spPr><c:invertIfNegative val="0"/>` +
+    (s.colors ? s.colors.map((h, j) => `<c:dPt><c:idx val="${j}"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr>${fill(h)}</c:spPr></c:dPt>`).join('') : '') + dl(s) +
+    `<c:cat><c:strRef><c:f>Hoja1!$A$2:$A$${last}</c:f>${strCache(sp.cats)}</c:strRef></c:cat>` +
+    `<c:val><c:numRef><c:f>Hoja1!$${col(i)}$2:$${col(i)}$${last}</c:f>${numCache(s.vals)}</c:numRef></c:val></c:ser>`).join('');
+  const title = t => t ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000" b="0"/></a:pPr><a:r><a:rPr lang="es-ES" sz="1000" b="0"/><a:t>${xe(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : '';
+  return XML_HEAD + `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${REL_NS}"><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>` +
+    `<c:barChart><c:barDir val="${horiz ? 'bar' : 'col'}"/><c:grouping val="${stacked ? 'stacked' : 'clustered'}"/><c:varyColors val="0"/>${ser}<c:gapWidth val="${stacked ? 50 : 60}"/>${stacked ? '<c:overlap val="100"/>' : ''}<c:axId val="50010"/><c:axId val="50020"/></c:barChart>` +
+    `<c:catAx><c:axId val="50010"/><c:scaling><c:orientation val="${horiz ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${horiz ? 'l' : 'b'}"/>${title(sp.xTitle)}<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="50020"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
+    `<c:valAx><c:axId val="50020"/><c:scaling><c:orientation val="minMax"/><c:max val="100"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="${horiz ? 'b' : 'l'}"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>${title(sp.yTitle)}<c:numFmt formatCode="0" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="50010"/><c:crosses val="${horiz ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/><c:majorUnit val="${horiz ? 25 : 20}"/></c:valAx></c:plotArea>` +
+    (sp.series.length > 1 ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : '') + '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>' +
+    `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:latin typeface="Times New Roman"/><a:cs typeface="Times New Roman"/></a:defRPr></a:pPr><a:endParaRPr lang="es-ES"/></a:p></c:txPr>` +
+    '<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>';
+}
+// Convierte el informe (HTML) en un .docx. Las figuras con data-chart se escriben como gráficos de Word
+function buildDocx(box){
+  const media = [], charts = [], drel = []; let rid = 10, did = 1;
+  const nextId = () => 'rId' + (rid++);
+  const run = (t, f = {}) => `<w:r>${f.b || f.i || f.sz ? `<w:rPr>${f.b ? '<w:b/>' : ''}${f.i ? '<w:i/>' : ''}${f.sz ? `<w:sz w:val="${f.sz}"/><w:szCs w:val="${f.sz}"/>` : ''}</w:rPr>` : ''}<w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
+  const image = (src, wPx, hPx) => {
+    const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src || ''); if (!m) return '';
+    const id = nextId(), name = `media/img${media.length + 1}.${m[1] === 'png' ? 'png' : 'jpg'}`, n = did++;
+    media.push({name: 'word/' + name, data: b64bytes(m[2])}); drel.push(`<Relationship Id="${id}" Type="${REL_NS}/image" Target="${name}"/>`);
+    const cx = Math.round(wPx * 9525), cy = Math.round(hPx * 9525);
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${n}" name="Imagen ${n}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="Imagen ${n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  };
+  const chart = sp => {
+    const k = charts.length + 1, id = nextId(), n = did++;
+    charts.push(sp); drel.push(`<Relationship Id="${id}" Type="${REL_NS}/chart" Target="charts/chart${k}.xml"/>`);
+    const cx = Math.round(15 * 360000), cy = Math.round(Math.min(21, Math.max(6, sp.h || 8.5)) * 360000);
+    return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="80"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${n}" name="Gráfico ${k}"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="${id}"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  };
+  const runs = (node, f = {}) => {
+    let out = '';
+    for (const ch of node.childNodes){
+      if (ch.nodeType === 3){ const t = ch.nodeValue.replace(/\s+/g, ' '); if (t.trim() || (t && out)) out += run(t, f); continue; }
+      if (ch.nodeType !== 1) continue;
+      const tag = ch.tagName.toLowerCase();
+      if (tag === 'br') out += '<w:r><w:br/></w:r>';
+      else if (tag === 'img') out += image(ch.getAttribute('src'), +ch.getAttribute('width') || 200, +ch.getAttribute('height') || 150);
+      else if (tag === 'b' || tag === 'strong') out += runs(ch, {...f, b: 1});
+      else if (tag === 'i' || tag === 'em') out += runs(ch, {...f, i: 1});
+      else if (tag !== 'svg' && tag !== 'button') out += runs(ch, f);
+    }
+    return out;
+  };
+  const para = (inner, p = {}) => `<w:p><w:pPr>${p.style ? `<w:pStyle w:val="${p.style}"/>` : ''}${p.keep ? '<w:keepNext/>' : ''}<w:spacing w:before="${p.before || 0}" w:after="${p.after ?? 120}"/>${p.ind ? `<w:ind w:left="${p.ind}" w:hanging="${p.hang || 0}"/>` : ''}${p.jc ? `<w:jc w:val="${p.jc}"/>` : ''}</w:pPr>${inner}</w:p>`;
+  const hasBlocks = el => [...el.children].some(c => /^(P|TABLE|UL|OL|DIV|H[1-6]|FIGURE)$/.test(c.tagName));
+  const table = t => {
+    const apa = !!t.closest('.apa'), rows = [...t.querySelectorAll('tr')].filter(r => r.closest('table') === t);
+    if (!rows.length) return '';
+    const ncol = Math.max(...rows.map(r => [...r.cells].reduce((s, c) => s + (c.colSpan || 1), 0))), gw = Math.floor(9000 / ncol);
+    const line = (side, sz) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="000000"/>`;
+    let x = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${gw}"/>`.repeat(ncol)}</w:tblGrid>`;
+    rows.forEach((r, ri) => {
+      const head = r.parentElement.tagName === 'THEAD', last = ri === rows.length - 1, total = r.classList.contains('total');
+      x += `<w:tr><w:trPr><w:cantSplit/>${head ? '<w:tblHeader/>' : ''}</w:trPr>`;
+      [...r.cells].forEach((c, ci) => {
+        let b = '';
+        if (apa && head) b = line('top', 12) + line('bottom', 8);
+        else if (apa) b = (total ? line('top', 8) : '') + (last ? line('bottom', 12) : '');
+        const jc = c.classList.contains('n') ? 'right' : apa && head && ci > 0 ? 'center' : '';
+        const f = {sz: apa || t.classList.contains('bg') ? 22 : 0, b: c.tagName === 'TH' && !apa ? 1 : 0};
+        // La cabecera queda en la misma página que la primera fila
+        const inner = hasBlocks(c) ? blocks(c, {after: 0}) : para(runs(c, f), {after: 0, jc, keep: head ? 1 : 0});
+        x += `<w:tc><w:tcPr>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${b ? `<w:tcBorders>${b}</w:tcBorders>` : ''}</w:tcPr>${inner || para('', {after: 0})}</w:tc>`;
+      });
+      x += '</w:tr>';
+    });
+    return x + '</w:tbl>' + para('', {after: 0});
+  };
+  const blocks = (node, ctx = {}) => {
+    let out = '';
+    for (const ch of node.childNodes){
+      if (ch.nodeType === 3){ if (ch.nodeValue.trim()) out += para(run(ch.nodeValue.trim()), ctx); continue; }
+      if (ch.nodeType !== 1) continue;
+      const tag = ch.tagName.toLowerCase(), cls = ch.classList;
+      if (/^h[1-6]$/.test(tag)) out += para(runs(ch), {style: 'Heading' + Math.min(3, +tag[1]), keep: 1, jc: ch.closest('.apa-refs') ? 'center' : ''});
+      else if (tag === 'p'){
+        const f = {}, p = {...ctx};
+        if (cls.contains('apa-num')){ f.b = 1; p.keep = 1; p.before = 240; }
+        if (cls.contains('apa-title')){ f.i = 1; p.keep = 1; }
+        if (cls.contains('cap')) f.sz = 20;
+        if (cls.contains('cap-s')){ f.sz = 18; p.after = 0; }
+        if (ch.closest('.apa-refs')){ p.ind = 720; p.hang = 720; }
+        out += para(runs(ch, f), p);
+      }
+      else if (tag === 'ul' || tag === 'ol') [...ch.children].forEach((li, k) => { out += para(run(tag === 'ul' ? '•\t' : `${k + 1}.\t`) + runs(li), {ind: 360, hang: 360}); });
+      else if (tag === 'table') out += table(ch);
+      else if (tag === 'svg'){ const fig = ch.closest('[data-chart]'); if (fig) out += chart(JSON.parse(fig.dataset.chart)); }
+      else if (tag === 'img') out += para(image(ch.getAttribute('src'), +ch.getAttribute('width') || 200, +ch.getAttribute('height') || 150), ctx);
+      else if (tag !== 'button' && tag !== 'style' && tag !== 'script') out += blocks(ch, ctx);
+    }
+    return out;
+  };
+  const body = blocks(box);
+  const W_NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${REL_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"`;
+  const doc = XML_HEAD + `<w:document ${W_NS}><w:body>${body}<w:sectPr><w:pgMar w:top="1418" w:right="1701" w:bottom="1418" w:left="1701" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const hs = (id, name, sz, extra = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/>${extra}</w:pPr><w:rPr><w:b/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
+  const styles = XML_HEAD + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="es-MX"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+    hs('Heading1', 'heading 1', 32, '<w:outlineLvl w:val="0"/>') + hs('Heading2', 'heading 2', 28, '<w:outlineLvl w:val="1"/>') + hs('Heading3', 'heading 3', 24, '<w:outlineLvl w:val="2"/>') +
+    '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
+  const files = [
+    {name: '[Content_Types].xml', data: XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+      charts.map((_, k) => `<Override PartName="/word/charts/chart${k + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('') + '</Types>'},
+    {name: '_rels/.rels', data: rels([`<Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="word/document.xml"/>`])},
+    {name: 'word/document.xml', data: doc},
+    {name: 'word/styles.xml', data: styles},
+    {name: 'word/_rels/document.xml.rels', data: rels([`<Relationship Id="rId1" Type="${REL_NS}/styles" Target="styles.xml"/>`, ...drel])},
+    ...media];
+  charts.forEach((sp, k) => {
+    files.push({name: `word/charts/chart${k + 1}.xml`, data: chartXml(sp)});
+    files.push({name: `word/charts/_rels/chart${k + 1}.xml.rels`, data: rels([`<Relationship Id="rId1" Type="${REL_NS}/package" Target="../embeddings/Hoja_de_datos_${k + 1}.xlsx"/>`])});
+    files.push({name: `word/embeddings/Hoja_de_datos_${k + 1}.xlsx`, data: xlsxBytes([['', ...sp.series.map(s => s.name)], ...sp.cats.map((c, j) => [c, ...sp.series.map(s => s.vals[j])])])});
+  });
+  return new Blob([zipBytes(files)], {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+// Figuras que no son de datos (la guía de las categorías): imagen PNG
+async function svgsToImages(box){
+  for (const svg of [...box.querySelectorAll('svg')]){
+    if (svg.closest('[data-chart]')) continue;
+    const png = await svgToPng(svg), img = box.ownerDocument.createElement('img');
+    img.setAttribute('src', 'data:image/png;base64,' + png.b64); img.setAttribute('width', 560); img.setAttribute('height', Math.round(560 * png.h / png.w));
+    svg.replaceWith(img);
+  }
+}
+
+// ---- Comparar proyectos ----
+// Otros proyectos (.owsp u .OWS) se leen solo para comparar: cada uno conserva sus datos y el proyecto actual no cambia
+let cmpSets = [], cmpOwnLabel = '', cmpOwnOn = true, cmpVisible = false;
+const CMP_COLORS = ['#2a78d6', '#e8833a', '#3aa15a', '#8e5bd0', '#d04a6b', '#1fa2a8', '#b58b00', '#7a7a7a'];
+const baseName = n => (n || '').replace(/\.(ows|owsp)$/i, '');
+const cmpActive = () => [{label: cmpOwnLabel || baseName(fileName) || 'Proyecto actual', S, on: cmpOwnOn}, ...cmpSets].filter(s => s.on);
+function renderCmpList(){
+  const own = {label: cmpOwnLabel || baseName(fileName) || 'Proyecto actual', S, on: cmpOwnOn, file: fileName || 'proyecto actual'};
+  $('#cmpList').innerHTML = [own, ...cmpSets].map((s, j) => `<div class="cmp-row"><input type="checkbox" data-cmpon="${j}"${s.on ? ' checked' : ''} aria-label="Incluir en la comparación">
+    <input type="text" data-cmplabel="${j}" value="${esc(s.label)}" aria-label="Nombre en la comparación" placeholder="Nombre (por ejemplo, el trabajador)">
+    <span class="small muted">${s.S.obs.length} obs. · ${esc(j ? s.file : 'proyecto actual')}</span>
+    ${j ? `<button class="btn icon-only" data-cmprm="${j}" title="Quitar de la comparación" aria-label="Quitar ${esc(s.label)}">${ico('close')}</button>` : '<span></span>'}</div>`).join('');
+  $('#cmpShow').disabled = cmpActive().filter(s => s.S.obs.length).length < 2;
+}
+$('#cmpList').addEventListener('input', e => {
+  const j = e.target.dataset.cmplabel; if (j == null) return;
+  if (+j === 0) cmpOwnLabel = e.target.value.trim(); else cmpSets[+j - 1].label = e.target.value.trim() || baseName(cmpSets[+j - 1].file);
+  if (cmpVisible) renderCompare();
+});
+$('#cmpList').addEventListener('change', e => {
+  const j = e.target.dataset.cmpon; if (j == null) return;
+  if (+j === 0) cmpOwnOn = e.target.checked; else cmpSets[+j - 1].on = e.target.checked;
+  renderCmpList(); if (cmpVisible) renderCompare();
+});
+$('#cmpList').addEventListener('click', e => {
+  const b = e.target.closest('[data-cmprm]'); if (!b) return;
+  cmpSets.splice(+b.dataset.cmprm - 1, 1); renderCmpList(); if (cmpVisible) renderCompare();
+});
+$('#cmpAdd').onclick = () => { const f = $('#cmpFiles'); f.value = ''; f.click(); };
+$('#cmpFiles').onchange = async e => {
+  const bad = [];
+  for (const file of e.target.files){
+    try{ const st = await readStudy(file); cmpSets.push({label: baseName(file.name), S: st, on: true, file: file.name}); }
+    catch(err){ bad.push(file.name); }
+  }
+  if (bad.length) alert(`No se pudieron leer como proyectos OWAS: ${bad.join(', ')}.`);
+  renderCmpList(); if (cmpVisible) renderCompare();
+};
+const openCompare = () => { renderCmpList(); $('#cmpDlg').showModal(); };
+$('#cmpShow').onclick = () => { $('#cmpDlg').close(); cmpVisible = true; renderCompare(); $('#tab-comparar').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+$('#cmpClose').onclick = () => $('#cmpDlg').close();
+$('#cmpEdit').onclick = openCompare;
+$('#cmpHide').onclick = () => { cmpVisible = false; renderCompare(); };
+function renderCompare(){
+  $('#tab-comparar').hidden = !cmpVisible;
+  if (!cmpVisible) return;
+  const sets = cmpActive();
+  $('#compare').innerHTML = `<div class="card"><h2>${ico('compare')}Proyectos que se comparan</h2><p class="small muted" style="margin-top:-6px">${sets.map(s => `<b>${esc(s.label)}</b> (${s.S.obs.length} obs.)`).join(' · ')}</p>${compareHTML(sets)}${apaRefs()}</div>`;
+}
+// Datos de cada proyecto para la comparación
+function compareData(sets){
+  return sets.map((s, j) => {
+    const obs = s.S.obs, n = obs.length, c = catCounts(obs);
+    const parts = PARTS.map(p => p.opts.map((_, i) => { const m = obs.filter(o => o[p.key] === i + 1).length; return {m, pc: n ? m / n * 100 : 0}; }));
+    return {label: s.label, n, c, parts, iv: s.S.interval, color: CMP_COLORS[j % CMP_COLORS.length]};
+  }).filter(d => d.n);
+}
+const r1 = v => Math.round(v * 10) / 10;
+const stackSpec = (rows, axis) => ({type: 'stack', cats: rows.map(r => r.name), yTitle: axis, h: 3 + rows.length * 0.9,
+  series: CATS.map((k, i) => ({name: `Categoría ${i + 1} (${k.t.toLowerCase()})`, color: CAT_HEX[i], ink: i === 0 || i === 3 ? 'FFFFFF' : '000000', vals: rows.map(r => r.n ? r1(r.c[i] / r.n * 100) : 0)}))});
+const groupSpec = (cats, series) => ({type: 'barGroup', cats, yTitle: 'Porcentaje de observaciones', h: 2.5 + cats.length * (0.3 + series.length * 0.32),
+  series: series.map(s => ({name: s.name, color: s.color, vals: s.vals.map(r1)}))});
+function compareHTML(sets){
+  const D = compareData(sets);
+  if (D.length < 2) return '<p class="small muted">Se necesitan al menos dos proyectos con observaciones. Añádalos con «Proyectos que se comparan».</p>';
+  let t = 0, f = 0, h = '';
+  h += apaTable(++t, 'Distribución de las observaciones según la categoría de acción OWAS en cada proyecto',
+    [{t: 'Proyecto'}, {t: '<i>n</i>', n: 1}, {t: 'Intervalo (s)', n: 1}, ...[1, 2, 3, 4].map(k => ({t: `Cat. ${k} (%)`, n: 1})), {t: 'Cat. 3 y 4 (%)', n: 1}],
+    D.map(d => ({c: [esc(d.label), d.n, fmtNum(d.iv), ...d.c.map(x => fmtP(x / d.n * 100)), fmtP((d.c[2] + d.c[3]) / d.n * 100)]})),
+    `Porcentajes calculados sobre las observaciones de cada proyecto. Las categorías 3 y 4 requieren acciones correctivas lo antes posible o de inmediato (Karhu et al., 1977).`);
+  const rows = D.map(d => ({name: d.label, n: d.n, c: d.c}));
+  h += apaFigure(++f, 'Distribución de las categorías de acción en cada proyecto', figStack(rows, 'Porcentaje de observaciones del proyecto', 'Gráfico de barras apiladas de las categorías de acción por proyecto'),
+    'Cada barra suma el 100 % de las observaciones del proyecto. Se omiten las etiquetas de los valores menores de 10 %.', stackSpec(rows, 'Porcentaje de observaciones del proyecto'));
+  const prow = [];
+  PARTS.forEach((p, pi) => p.opts.forEach((name, i) => prow.push({c: [i ? '' : p.name, i + 1, name, ...D.map(d => { const v = d.parts[pi][i]; return v.m ? fmtP(v.pc) + (BODY[p.key] ? ` (${bodyCat(p.key, i, v.pc)})` : '') : '—'; })]})));
+  h += apaTable(++t, 'Porcentaje del tiempo en cada postura por parte del cuerpo en cada proyecto',
+    [{t: 'Parte del cuerpo'}, {t: 'Código', n: 1}, {t: 'Postura'}, ...D.map(d => ({t: esc(d.label), n: 1}))], prow,
+    'Entre paréntesis, la categoría de acción según el porcentaje del tiempo en la postura (Karhu et al., 1977); la carga no tiene esa clasificación. — = sin observaciones.');
+  PARTS.forEach((p, pi) => {
+    const cats = p.opts.map((o, i) => `${i + 1}. ${o}`), series = D.map(d => ({name: d.label, color: d.color, vals: d.parts[pi].map(v => v.pc)}));
+    h += apaFigure(++f, `Porcentaje del tiempo en cada postura de ${p.name.toLowerCase()} en cada proyecto`, figGroup(cats, series, `Gráfico de barras agrupadas de ${p.name.toLowerCase()} por proyecto`),
+      'Porcentaje de las observaciones de cada proyecto en cada postura.', groupSpec(cats, series));
+  });
+  return h;
+}
+// Barras horizontales agrupadas: una barra por proyecto en cada categoría (los nombres largos se reparten en varias líneas)
+function figGroup(cats, series, label){
+  const W = 640, R = 56, bh = 11, gap = 3, T = 10 + series.length * 18;
+  const wr = cats.map(c => svgWrap(c, 26)), maxc = Math.max(8, ...wr.flat().map(l => l.length)), L = Math.min(250, 16 + maxc * 6.6), pw = W - L - R;
+  const blk = cats.map((_, j) => Math.max(wr[j].length * 15 + 10, series.length * (bh + gap) + 12)), H = T + blk.reduce((a, b) => a + b, 0) + 46;
+  let s = svgOpen(W, H, label);
+  series.forEach((se, i) => { s += `<rect x="8" y="${6 + i * 18}" width="14" height="12" fill="${se.color}" stroke="#000" stroke-width="0.6"/><text x="28" y="${16 + i * 18}">${esc(se.name)}</text>`; });
+  let y = T;
+  cats.forEach((c, j) => {
+    const top = y, mid = y + blk[j] / 2;
+    wr[j].forEach((ln, k) => { s += `<text x="${L - 8}" y="${mid - (wr[j].length - 1) * 7.5 + k * 15 + 4}" text-anchor="end">${esc(ln)}</text>`; });
+    const y0 = mid - series.length * (bh + gap) / 2;
+    series.forEach((se, i) => {
+      const v = se.vals[j] || 0, w = v / 100 * pw, yy = y0 + i * (bh + gap);
+      if (w > 0) s += `<rect x="${L}" y="${yy}" width="${w}" height="${bh}" fill="${se.color}" stroke="#000" stroke-width="0.5"/>`;
+      s += `<text x="${L + w + 4}" y="${yy + bh - 2}" font-size="10">${fmtP(v)}</text>`;
+    });
+    if (j) s += `<line x1="${L}" x2="${L + pw}" y1="${top}" y2="${top}" stroke="#eee"/>`;
+    y += blk[j];
+  });
+  for (let v = 0; v <= 100; v += 25){ const x = L + v / 100 * pw; s += `<line x1="${x}" x2="${x}" y1="${y}" y2="${y + 5}" stroke="#000"/><text x="${x}" y="${y + 19}" text-anchor="middle">${v}</text>`; }
+  s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${y}" stroke="#000"/><line x1="${L}" x2="${L + pw}" y1="${y}" y2="${y}" stroke="#000"/><text x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">Porcentaje de observaciones</text></svg>`;
+  return s;
+}
+async function printCompare(){
+  const sets = cmpActive();
+  $('#print').innerHTML = `<h1>Comparación de proyectos OWAS</h1><p class="muted" style="margin-top:0">${sets.map(s => esc(s.label)).join(' · ')}</p>` + compareHTML(sets) + apaRefs();
+  const pageTitle = document.title; document.title = 'Comparación OWAS - ' + sets.map(s => s.label).join(', ');
+  window.print();
+  document.title = pageTitle;
+}
+async function exportCompareDocx(){
+  const sets = cmpActive(), inert = document.implementation.createHTMLDocument(''), box = inert.createElement('div');
+  box.innerHTML = `<h1>Comparación de proyectos OWAS</h1><p>${sets.map(s => esc(s.label)).join(' · ')}</p>` + compareHTML(sets) + apaRefs();
+  box.querySelectorAll('.apa tbody tr:last-child td').forEach(td => td.style.borderBottom = '1.5pt solid #000');
+  downloadBlob(buildDocx(box), 'Comparación OWAS - ' + sets.map(s => s.label).join(', ').slice(0, 80).replace(/[\\/:*?"<>|]+/g, '-') + '.docx');
+}
+$('#cmpPrint').onclick = () => { let off = false; try{ off = localStorage.getItem('owasweb.pdftip') === 'off'; }catch(e){} printFn = printCompare; if (off) printCompare(); else { $('#pdfTipOff').checked = false; $('#pdfTip').showModal(); } };
+$('#cmpWord').onclick = () => { try{ exportCompareDocx(); }catch(e){ console.error(e); alert('No se pudo crear el documento de Word.'); } };
 // Ajustes de resultados: qué se muestra y se incluye en el informe; se recuerdan en este navegador
 const RES_IDS = ['printBg', 'showCat', 'printGuide', 'showTasks', 'showCodes', 'showBody', 'showAgree', 'printImg', 'printApa', 'imgCat1', 'imgCat2', 'imgCat3', 'imgCat4'];
 try{
@@ -4060,6 +4416,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <li>Al volver a un fotograma o una foto ya registrados, sus códigos quedan bloqueados. El lápiz (tecla <span class="kbd">E</span>) los desbloquea para corregirlos: cámbielos y pulse <b>Guardar cambios</b>. La papelera (tecla <span class="kbd">Supr</span>) elimina la observación de ese fotograma o, si no hay ninguna, deshace la última. Los cambios se ven al momento en la barra de tiempo, la lista de observaciones y los resultados.</li>
 <li>Cada observación guarda cómo se detectó la postura (qué persona, de izquierda a derecha, si había varias; o si se marcó «No detectar»). <b>Actualizar imágenes</b>, en «Imágenes de las observaciones», vuelve a detectar y dibujar todas las imágenes con los ajustes actuales de detección, analizando a la misma persona; los códigos no cambian. Necesita los videos o las fotografías cargados. Al ampliar una imagen, <b>Copiar imagen</b> y <b>Guardar imagen</b> la llevan a otro programa o a un archivo .jpg, con una franja debajo con el número de la observación, su código, su categoría de riesgo, la postura y la tarea.</li>
 <li>Consulte <b>3 · Resultados</b>: categorías de acción, partes del cuerpo y tablas APA, que se actualizan solos al guardar cada postura. Puede ver todo el material, una tarea o varias tareas a la vez (lista «Material»). En <b>Ajustes de resultados</b> se desmarcan los resultados que no se quieren mostrar ni incluir en el informe (impresión, PDF y Word), y se eligen las categorías cuyas imágenes se muestran. Una imagen concreta se quita con la × que tiene encima o con la columna «Informe» de la lista de observaciones.</li>
+<li><b>Comparar proyectos</b> compara los resultados del proyecto abierto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo: categorías de acción y tiempo en cada postura de cada proyecto, en tablas y figuras APA, con su propio informe para imprimir, PDF y Word. Cada proyecto conserva sus datos.</li>
 <li>Use <b>Guardar</b> para crear un archivo .OWS compatible con el WinOWAS original (o un proyecto .owsp con las imágenes), e <b>Imprimir</b> para imprimir o guardar en PDF (en «Destino», elija «Guardar como PDF», no la impresora «Microsoft Print to PDF», que convierte el texto en dibujos y hace que algunas letras se vean más gruesas). La primera vez, <b>Guardar</b> abre el explorador para elegir el nombre y la carpeta; después sobrescribe ese mismo archivo, con un aviso, sin volver a preguntar. <b>Guardar como</b> siempre abre el explorador. Las tareas no se pueden repetir: si dos tienen el mismo nombre, se avisa.</li>
 <li>En <b>Exportar resultados</b>, las posturas detectadas también se pueden llevar a OpenSim (.trc y .mot) y a 3DSSPP, el programa de análisis biomecánico de la Universidad de Míchigan: como archivo de ubicaciones <b>.sloc</b> (<i>Animation → Import LOC File</i>), como <b>archivo de lote</b> que analiza cada observación con la persona y la carga indicadas (<i>Task Input → Run Batch File</i>) o como <b>.c3d</b> con los 21 centros articulares que pide 3DSSPP (<i>Animation → Import C3D File</i>), que también abren OpenSim y otros programas. La carga de cada observación puede tomarse de su código OWAS. Se pueden exportar todas las observaciones, solo las marcadas con las casillas de la lista de observaciones o solo las de ciertas categorías de riesgo. La cabeza, C7/T1, el esternón, L5/S1 y el centro de agarre se estiman a partir de los puntos detectados: revise las posturas en 3DSSPP antes de usar sus resultados. 3DSSPP es software de la University of Michigan. OWAS Web no está afiliada a ella ni incluye 3DSSPP: los archivos siguen el formato de importación descrito en el manual de 3DSSPP 7.1, y su uso requiere la licencia correspondiente de 3DSSPP. C3D es un formato abierto (c3d.org).</li></ol>
 <h3>Categorías de acción</h3>
@@ -4095,7 +4452,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.51 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.52 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
@@ -4123,7 +4480,7 @@ $('#wipeData').addEventListener('click', async () => {
 // ---- Inicio ----
 document.querySelector('.top .actions').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
-  ({new:newFile, open:openFile, join:joinFile, save:() => saveFile(false), saveas:() => saveFile(true), print:doPrint, export:() => { $('#expStatus').textContent = ''; $('#motPanel').hidden = true; $('#exportDlg').showModal(); }, theme:toggleTheme})[a.dataset.act]();
+  ({new:newFile, open:openFile, join:joinFile, save:() => saveFile(false), saveas:() => saveFile(true), print:doPrint, compare:() => openCompare(), export:() => { $('#expStatus').textContent = ''; $('#motPanel').hidden = true; $('#exportDlg').showModal(); }, theme:toggleTheme})[a.dataset.act]();
 });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 $('#restoredClose').onclick = () => $('#restored').hidden = true;
