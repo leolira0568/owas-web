@@ -1558,8 +1558,10 @@ function toggleEdit(fresh = false){
 async function recaptureObs(o, detect = false){
   if (detect){
     const di = o.dinfo || {};
-    if (di.how === 'user'){ lastDet = null; clearOverlay(); detUser = mediaKey(); }
-    else { follow = di.c ? {x: di.c[0], y: di.c[1]} : null; await detectPose(); }
+    // Fotograma marcado con «No detectar»: la imagen se guarda limpia, sin esqueleto, solo con los rostros difuminados
+    if (di.how === 'user' || noDetIndex() >= 0){ lastDet = null; clearOverlay(); detUser = mediaKey(); }
+    // Detección como la automática: no quita la marca de «No detectar» de ningún fotograma
+    else { follow = di.c ? {x: di.c[0], y: di.c[1]} : null; await detectPose(true); }
   }
   const cap = captureMedia(await facesForCapture(), `${o.b}${o.a}${o.l}`);
   if (!cap.img) return false;
@@ -2747,7 +2749,11 @@ async function detectPose(auto = false){
     setDetectStatus('<span class="warn-soft">Marcado sin persona («No detectar»): no se detecta la postura. «Detectar postura» (D) la vuelve a detectar.</span>');
     return;
   }
-  if (!auto) markNoDet(false);
+  if (!auto){
+    markNoDet(false);
+    // «Detectar postura» en una observación marcada sin persona: al actualizar su imagen se vuelve a detectar
+    const ri = regIndex(); if (ri >= 0 && S.obs[ri].dinfo && S.obs[ri].dinfo.how === 'user'){ S.obs[ri].dinfo = {how: 'off'}; changed(); }
+  }
   detecting = true; triedKey = mediaKey();
   try{
     vid.pause();
@@ -2859,8 +2865,14 @@ function noDetect(){
   if (mode === 'live') return;
   markNoDet(true);
   lastDet = null; clearOverlay(); detUser = mediaKey();
+  const ri = regIndex();
+  // En una observación ya registrada queda anotado; su imagen se guarda limpia al actualizarla
+  if (ri >= 0){
+    S.obs[ri].dinfo = {how: 'user'}; changed();
+    setDetectStatus(`<span class="warn-soft">Observación ${ri + 1} marcada sin persona. Pulse el botón de actualizar la imagen (junto a los de giro) para guardarla limpia, sin esqueleto y con los rostros difuminados.</span>`);
+    return;
+  }
   if (proposeNA()) setDetectStatus(`<span class="warn">Sin persona: se propone 1111 en la tarea «${esc(phaseName(S.naTask))}». Revíselo y pulse «Aceptar postura» si es correcto.</span>`);
-  else setDetectStatus('Este fotograma ya está registrado.');
 }
 $('#noDetect').onclick = noDetect;
 // La propuesta deja de valer al cambiar de fotograma o de foto
@@ -4052,7 +4064,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.48 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.49 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
