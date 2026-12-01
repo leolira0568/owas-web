@@ -3954,6 +3954,7 @@ const WORD_CSS = `@page WordSection1{margin:2.5cm 3cm 2.5cm 3cm;mso-header-margi
 div.WordSection1{page:WordSection1}
 body{font-family:"Times New Roman",serif;font-size:12pt}
 h1{font-size:16pt;margin:0 0 4pt} h2{font-size:14pt;margin:18pt 0 6pt} p{margin:0 0 6pt}
+p.cap-s{font-size:9pt;line-height:1.2;margin:0} table.img-grid td{border:0}
 table{border-collapse:collapse;margin:0 0 4pt} th,td{padding:2pt 7pt;vertical-align:top;font-size:11pt}
 .apa th{font-weight:normal;text-align:center;border-top:1.5pt solid #000;border-bottom:1pt solid #000}
 .apa th:first-child{text-align:left} .apa td.n{text-align:right} .apa tr.total td{border-top:1pt solid #000}
@@ -3986,14 +3987,28 @@ async function exportWord(){
       const items = list.map(o => [o, S.obs.indexOf(o)]).filter(([o]) => repImg(o)).sort((x, y) => catOf(y[0]) - catOf(x[0]) || x[1] - y[1]);
       if (items.length){
         let g = '<h2>Imágenes de las observaciones</h2>';
-        for (const [o, i] of items){
-          // Grandes: al ancho útil de la página de Word con margen normal (unos 560 px), sin pasar de lo que cabe en alto
-          const big = $('#printImgSize').value === 'big', [w, h] = await imgSize(o.img), k = catOf(o);
-          const W = big ? Math.round(Math.min(560, 760 * w / h)) : 380, H = Math.round(W * h / w);
-          g += `<p><img src="${addPart('image/jpeg', o.img.split(',')[1])}" width="${W}" height="${H}"></p>` +
-            `<p class="cap"><b>Observación ${i + 1}</b> · código ${codeStr(o)} · categoría ${k} (${esc(CATS[k - 1].t.toLowerCase())}) · ${esc(phaseName(o.p))}${o.t != null ? ' · ' + fmtTime(o.t) : ''}` +
-            `<br>${esc(describe(codeStr(o)))}` +
-            (o.dm ? `<br>Mediciones de la detección automática: ${esc(measLine(o.dm))}` : '') + '</p>';
+        const big = $('#printImgSize').value === 'big';
+        const cap = (o, i, cls) => { const k = catOf(o); return `<p class="${cls}"><b>Observación ${i + 1}</b> · código ${codeStr(o)} · categoría ${k} (${esc(CATS[k - 1].t.toLowerCase())}) · ${esc(phaseName(o.p))}${o.t != null ? ' · ' + fmtTime(o.t) : ''}` +
+          `<br>${esc(describe(codeStr(o)))}` + (o.dm ? `<br>Mediciones de la detección automática: ${esc(measLine(o.dm))}` : '') + '</p>'; };
+        if (big){
+          // Grandes: una por fila, al ancho útil de la página (unos 560 px) y sin pasar de unos 15 cm de alto
+          for (const [o, i] of items){
+            const [w, h] = await imgSize(o.img), W = Math.round(Math.min(560, 560 * w / h)), H = Math.round(W * h / w);
+            g += `<p style="page-break-inside:avoid;page-break-after:avoid"><img src="${addPart('image/jpeg', o.img.split(',')[1])}" width="${W}" height="${H}"></p>` + cap(o, i, 'cap');
+          }
+        } else {
+          // Pequeñas: cuadrícula de dos por fila (una tabla sin bordes), cada una con su pie
+          g += '<table class="img-grid" width="100%" cellpadding="0" cellspacing="0">';
+          for (let j = 0; j < items.length; j += 2){
+            g += '<tr style="page-break-inside:avoid">';
+            for (const it of [items[j], items[j + 1]]){
+              if (!it){ g += '<td width="50%"></td>'; continue; }
+              const [o, i] = it, [w, h] = await imgSize(o.img), W = Math.round(Math.min(265, 230 * w / h)), H = Math.round(W * h / w);
+              g += `<td width="50%" valign="top" style="padding:0 6pt 10pt 0"><p style="margin:0 0 2pt"><img src="${addPart('image/jpeg', o.img.split(',')[1])}" width="${W}" height="${H}"></p>${cap(o, i, 'cap-s')}</td>`;
+            }
+            g += '</tr>';
+          }
+          g += '</table>';
         }
         box.insertAdjacentHTML('beforeend', g);
       }
@@ -4080,7 +4095,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.50 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.51 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
