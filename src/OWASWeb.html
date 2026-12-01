@@ -2713,13 +2713,28 @@ function detectNear(lm, el, near){
   return j >= 0 && sameCenter(poseCenter(all[j].N), near, 0.25) ? all[j] : null;
 }
 // Pasa a la siguiente persona de la imagen, de izquierda a derecha
-function detectOther(){
+// En un fotograma o una foto ya registrados, la persona elegida se guarda en la observación (para «Actualizar imágenes»)
+// y su imagen se vuelve a guardar al momento; la observación se desbloquea con los códigos que propone la detección
+let switching = false;
+async function detectOther(){
+  if (switching || detecting) return;
   const d = lastDet && lastDet.key === mediaKey() ? lastDet : null;
   if (!d){ setDetectStatus('Detecte primero la postura.'); return; }
   if (!d.others || !d.others.length){ setDetectStatus('Solo se detecta una persona en esta imagen.'); return; }
   const all = [d.N, ...d.others].map(poseCenter), cur = all[0], order = all.slice().sort((p, q) => p.x - q.x);
   follow = order[(order.indexOf(cur) + 1) % order.length];
-  detectPose();
+  switching = true;
+  try{
+    const ri = regIndex();
+    if (ri >= 0) toggleEdit(true);
+    await detectPose();
+    if (ri >= 0 && regIndex() === ri && lastDet && lastDet.key === mediaKey()){
+      const o = S.obs[ri];
+      await recaptureObs(o, false);
+      obsChanged();
+      setDetectStatus(`<span class="warn-soft">Observación ${ri + 1}: ahora se analiza la persona ${(lastDet.pk || 0) + 1} de ${lastDet.pn || 1} (de izquierda a derecha). La imagen ya se guardó con ella. Revise los códigos que propone la detección y pulse «Guardar cambios», o muévase a otro fotograma para conservar los anteriores.</span>`);
+    }
+  }finally{ switching = false; }
 }
 // Otras personas detectadas: esqueleto blanco discontinuo, para saber que «Detectar otro» puede pasar a ellas
 function drawGhost(g, N, w, h, scale = 1){
@@ -2866,10 +2881,11 @@ function noDetect(){
   markNoDet(true);
   lastDet = null; clearOverlay(); detUser = mediaKey();
   const ri = regIndex();
-  // En una observación ya registrada queda anotado; su imagen se guarda limpia al actualizarla
+  // En una observación ya registrada queda anotado y su imagen se vuelve a guardar al momento, limpia (sin esqueleto,
+  // con los rostros difuminados)
   if (ri >= 0){
-    S.obs[ri].dinfo = {how: 'user'}; changed();
-    setDetectStatus(`<span class="warn-soft">Observación ${ri + 1} marcada sin persona. Pulse el botón de actualizar la imagen (junto a los de giro) para guardarla limpia, sin esqueleto y con los rostros difuminados.</span>`);
+    const o = S.obs[ri]; o.dinfo = {how: 'user'}; changed();
+    recaptureObs(o, false).then(() => { obsChanged(); setDetectStatus(`<span class="warn-soft">Observación ${ri + 1} marcada sin persona: su imagen ya se guardó sin esqueleto, con los rostros difuminados.</span>`); });
     return;
   }
   if (proposeNA()) setDetectStatus(`<span class="warn">Sin persona: se propone 1111 en la tarea «${esc(phaseName(S.naTask))}». Revíselo y pulse «Aceptar postura» si es correcto.</span>`);
@@ -4064,7 +4080,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.49 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.50 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
