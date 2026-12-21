@@ -10,6 +10,7 @@ Genera en vendor/opensim:
 Uso:
   python generar_modelo_js.py Rajagopal2016.osim rajagopal2016 --osim Rajagopal2016_OWAS.osim --geometria <Geometry de OpenSim>
   python generar_modelo_js.py cyclistFullBodyMuscle.osim wilkinson2021 --geometria <Geometry del modelo> <Geometry de OpenSim>
+  python generar_modelo_js.py P2_APP1_IK.osim fatls2023 --geometria <Geometry del modelo> <Geometry de OpenSim>
 """
 import argparse
 import json
@@ -43,12 +44,18 @@ def funcion(f, coordenada):
     return {'x0': r(bajo), 'dx': r((alto - bajo) / n), 'y': [r(valor(bajo + (alto - bajo) * i / n)) for i in range(n + 1)]}
 
 
+def cuerpo(nombre):
+    """Nombre de un cuerpo en la aplicación: en los brazos, el lado va siempre en minúscula (humerus_R → humerus_r)."""
+    base, _, lado = nombre.rpartition('_')
+    return f'{base}_{lado.lower()}' if base in ('humerus', 'ulna', 'radius', 'hand') else nombre
+
+
 def marco(f):
     """Desplazamiento fijo de un marco respecto a su cuerpo: cuerpo, posición y orientación XYZ."""
     o = osim.PhysicalOffsetFrame.safeDownCast(f)
     if o is None:
-        return [f.getName(), [0, 0, 0], [0, 0, 0]]
-    return [o.getParentFrame().getName(), vec(o.get_translation()), vec(o.get_orientation())]
+        return [cuerpo(f.getName()), [0, 0, 0], [0, 0, 0]]
+    return [cuerpo(o.getParentFrame().getName()), vec(o.get_translation()), vec(o.get_orientation())]
 
 
 def contorno(cuerpo, carpetas, n=48):

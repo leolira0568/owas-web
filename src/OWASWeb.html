@@ -773,7 +773,7 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
 <button class="to-top" id="toTop" data-icon="arrowUp" title="Subir al inicio" aria-label="Subir al inicio de la página" hidden></button>
 <footer class="foot">
   <p><b>OWAS Web</b> · © 2026 Leonardo Lira · Código abierto con <a href="https://github.com/leolira0568/owas-web/blob/main/LICENSE" target="_blank" rel="noopener">licencia MIT</a> · <a href="https://github.com/leolira0568/owas-web" target="_blank" rel="noopener">Proyecto en GitHub</a> · <a href="#privacidad" id="privacyLink">Privacidad y seguridad</a></p>
-  <p>Detección de posturas: MediaPipe Pose © Google LLC, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/mediapipe/LICENSE" target="_blank" rel="noopener">licencia Apache 2.0</a> · Modelo Rajagopal 2016 © Stanford University, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/opensim/LICENSE" target="_blank" rel="noopener">licencia MIT</a> · Modelo de cuerpo completo © Ross Wilkinson, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/opensim/LICENSE-wilkinson" target="_blank" rel="noopener">licencia MIT</a> · mp4box.js © GPAC, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/mp4box/LICENSE" target="_blank" rel="noopener">licencia BSD-3</a> · mp4-muxer © Vanilagy, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/mp4-muxer/LICENSE" target="_blank" rel="noopener">licencia MIT</a> · Iconos basados en <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC) · Método OWAS: Karhu et al. (1977)</p>
+  <p>Detección de posturas: MediaPipe Pose © Google LLC, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/mediapipe/LICENSE" target="_blank" rel="noopener">licencia Apache 2.0</a> · Modelo Rajagopal 2016 © Stanford University, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/opensim/LICENSE" target="_blank" rel="noopener">licencia MIT</a> · Modelo de cuerpo completo © Ross Wilkinson, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/opensim/LICENSE-wilkinson" target="_blank" rel="noopener">licencia MIT</a> · Modelo FATLS © Akhavanfar, Uchida, Clouthier y Mir-Orefice, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/opensim/LICENSE-fatls" target="_blank" rel="noopener">licencia MIT</a> · mp4box.js © GPAC, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/mp4box/LICENSE" target="_blank" rel="noopener">licencia BSD-3</a> · mp4-muxer © Vanilagy, <a href="https://github.com/leolira0568/owas-web/blob/main/vendor/mp4-muxer/LICENSE" target="_blank" rel="noopener">licencia MIT</a> · Iconos basados en <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC) · Método OWAS: Karhu et al. (1977)</p>
 </footer>
 <div id="print"></div>
 <input type="file" id="fileOpen" accept=".ows,.OWS,.owsp" hidden>
@@ -821,7 +821,7 @@ input[type=text],input[type=number],select{border:0;border-bottom:1px solid var(
     <div>
       <p class="small muted">Calcula en este equipo los ángulos articulares de cada postura con un modelo de OpenSim, sin instalarlo. Función experimental.</p>
       <div class="mot-model">
-        <label class="small">Modelo <select id="motModel"><option value="rajagopal2016">Rajagopal 2016 (músculos en las piernas)</option><option value="wilkinson2021" selected>Cuerpo completo (520 músculos)</option></select></label>
+        <label class="small">Modelo <select id="motModel"><option value="rajagopal2016">Rajagopal 2016 (músculos en las piernas)</option><option value="wilkinson2021" selected>Cuerpo completo (520 músculos)</option><option value="fatls2023">FATLS, levantamientos (552 músculos)</option></select></label>
         <button class="btn" id="motOsim" data-icon="body">Descargar modelo</button> <span class="small muted" id="motModelInfo"></span>
       </div>
     </div>
@@ -3647,6 +3647,22 @@ function spineCouplings(){
   }
   return out;
 }
+// FATLS (Akhavanfar et al., 2023): dentro de la columna se usan las proporciones que fijan las restricciones del propio
+// modelo, en múltiplos del nivel L5-S1. El reparto entre la pelvis y la columna sigue siendo supuesto
+const FATLS_RATIO = {
+  FE: [1, 2.16, 3.1, 3.6, 4.4, 2.3, 2.3, 1.7, 1.16, 1.16, 1.16, .97, .78, .78, .78, .78, .78],
+  LB: [1, 1.32, 1.78, 1.838, 1.378, 2.43, 2.54, 2, 1.78, 1.43, 1.89, 1.22, .89, 1, 1.54, 1.43, 1.54],
+  AR: [1, 1.05, 1.05, .86, .805, .53, 1.39, 2.81, 2.9, 2.7, 2.47, 2.05, 1.94, 1.7, 1.5, 1.7, 1.28]
+};
+function fatlsCouplings(){
+  const out = [], names = [...SPINE_L, ...SPINE_T];
+  for (const [ax, src, total, abd] of [['FE', 'pelvis_tilt', SPINE_PELVIS, 8.939], ['LB', '@spine_LB', 1, 7.32], ['AR', '@spine_AR', 1, 4.78]]){
+    const R = FATLS_RATIO[ax], k = total / R.reduce((t, v) => t + v, 0);
+    names.forEach((n, i) => out.push([`${n}_${ax}`, src, k * R[i]]));
+    out.push([`Abs_${ax}`, src, k * abd, ax === 'FE' ? k : undefined]);   // en extensión, el abdomen sigue solo a L5-S1
+  }
+  return out;
+}
 const IK_MODELS = {
   rajagopal2016: {
     label: 'Rajagopal 2016', file: 'rajagopal2016.json',
@@ -3662,6 +3678,16 @@ const IK_MODELS = {
     // Con la columna curvada, la vértebra superior gira más que la línea de los hombros: la flexión lateral y la rotación
     // se miden con esa línea respecto a la pelvis, igual que en Rajagopal, donde el tronco es rígido
     side: null, twist: null, twistLabel: 'rotación del tronco', arms: {elbow_flex: 1, shoulder_elv: .6}
+  },
+  fatls2023: {
+    label: 'FATLS (Akhavanfar et al., 2023)', file: 'fatls2023.json',
+    // La cabeza va unida a T1: no se usan la nariz ni las orejas. La rodilla se flexiona con ángulos negativos
+    markers: ikMarkers(s => s === 'r' ? 'scapula_R' : 'scapula_L', {body: 'head_neck', nose: [.11, .12, 0], ear: [.01, .13, .075], w: 0}),
+    scaleOffsets: true, fixed: /^wrist_/, couple: fatlsCouplings(), soft: /^(shoulder_(rot|elv)|pro_sup|ankle_r[xy])_/, softW: .04, pelvisBodies: ['sacrum'], knee: -1,
+    // El hombro admite ±180° en sus tres giros, con lo que una misma postura del brazo tiene varias soluciones:
+    // se acota y se prefiere la más cercana a la neutra
+    range: {shoulder_elv_r: [-2.1, 1.05], shoulder_elv_l: [-1.05, 2.1], elv_angle_r: [-1.6, 3.15], elv_angle_l: [-1.6, 3.15]},
+    side: null, twist: null, twistLabel: 'rotación del tronco', arms: {elbow_flexion: 1, elv_angle: .6}
   }
 };
 // Límites para señalar una postura como poco fiable (valores de partida, no validados)
@@ -3763,11 +3789,11 @@ function ikSetup(data, rows, cfg = IK_MODELS.rajagopal2016){
   }
   const dependent = new Set(cfg.couple.map(c => c[0]));
   const params = cs.flatMap((c, i) => c.fija || c.n.endsWith('_beta') || cfg.fixed.test(c.n) || dependent.has(c.n) || (cfg.lockLumbar && c.n === 'lumbar_extension') ? []
-    : [{name: c.n, entries: [[i, 1]], lo: c.lim ? c.min : -Infinity, hi: c.lim ? c.max : Infinity}]);
+    : [{name: c.n, entries: [[i, 1]], lo: cfg.range?.[c.n]?.[0] ?? (c.lim ? c.min : -Infinity), hi: cfg.range?.[c.n]?.[1] ?? (c.lim ? c.max : Infinity)}]);
   const byName = Object.fromEntries(params.map(p => [p.name, p]));
-  for (const [dep, src, k] of cfg.couple){
+  for (const [dep, src, k, kPos] of cfg.couple){
     if (!byName[src]) params.push(byName[src] = {name: src, entries: [], lo: -Infinity, hi: Infinity});   // parámetro virtual (@spine_LB, @spine_AR)
-    byName[src].entries.push([ix[dep], k]);
+    byName[src].entries.push([ix[dep], k, kPos]);   // kPos: factor cuando el parámetro es positivo, si es distinto
   }
   const base = q0.slice();
   params.forEach(p => { if (p.entries[0] && p.entries[0][1] === 1 && p.entries[0][0] === ix[p.name]) base[ix[p.name]] = 0; });
@@ -3783,7 +3809,7 @@ function ikSetup(data, rows, cfg = IK_MODELS.rajagopal2016){
 }
 function ikQ(s, p){
   const q = s.base.slice();
-  s.params.forEach((P, k) => { for (const [i, f] of P.entries) q[i] += f * p[k]; });
+  s.params.forEach((P, k) => { for (const [i, f, fPos] of P.entries) q[i] += (fPos !== undefined && p[k] > 0 ? fPos : f) * p[k]; });
   return q;
 }
 function ikResidual(s, p, pts){
@@ -3792,7 +3818,7 @@ function ikResidual(s, p, pts){
     const b = B[m.body], x = v3add(b.p, m3vec(b.R, m.loc)), t = pts[m.name];
     for (let i = 0; i < 3; i++) r[k*3+i] = m.w * (x[i] - t[i]);
   });
-  s.soft.forEach((k, j) => { r[s.markers.length * 3 + j] = IK_SOFT * p[k]; });
+  s.soft.forEach((k, j) => { r[s.markers.length * 3 + j] = (s.cfg.softW || IK_SOFT) * p[k]; });
   return r;
 }
 function ikLinSolve(A, b){
@@ -3850,7 +3876,7 @@ function ikFrame(s, row, prev){
   const toP = q => s.params.map(x => x.entries.length && ix[x.name] === x.entries[0][0] ? q[ix[x.name]] : 0);
   const set = (base, vals) => { const t = base.slice(); for (const k in vals) if (k in ix) t[ix[k]] = vals[k]; return t; };
   const start = set(s.q0, {pelvis_tx: hip[0], pelvis_ty: hip[1], pelvis_tz: hip[2], pelvis_tilt: -Math.atan2(v[0], v[1]) / (s.cfg.lockLumbar ? 1 : 1 + SPINE_PELVIS)});
-  const both = {}, bent = {knee_angle_r: .8, knee_angle_l: .8, hip_flexion_r: .8, hip_flexion_l: .8};
+  const kn = .8 * (s.cfg.knee || 1), both = {}, bent = {knee_angle_r: kn, knee_angle_l: kn, hip_flexion_r: .8, hip_flexion_l: .8};
   for (const [k, val] of Object.entries(s.cfg.arms)){ both[k + '_r'] = val; both[k + '_l'] = val; }
   const starts = [start, set(start, bent), set(start, both), set(start, {...bent, ...both})].map(toP);
   if (prev){ const p = prev.slice(); ['pelvis_tx', 'pelvis_ty', 'pelvis_tz'].forEach((n, j) => { const k = s.params.findIndex(x => x.name === n); if (k >= 0) p[k] = hip[j]; }); starts.push(p); }
@@ -3891,12 +3917,18 @@ function buildMOT(s, frames, name){
 /*IK-FIN*/
 // ---- Exportar a OpenSim: ángulos articulares (.mot) calculados en este equipo ----
 let ikResult = null;
-const MOT_DATA = {rajagopal2016: 'os-model', wilkinson2021: 'os-wilk'};
-// Versión visible del modelo de Wilkinson (herramientas/modelo_cuerpo_completo.py), adjunta a la versión 4.13 de GitHub
-const MODELO_ZIP_URL = 'https://github.com/leolira0568/owas-web/releases/download/v4.13/ModeloCuerpoCompleto_OWAS.zip';
+const MOT_DATA = {rajagopal2016: 'os-model', wilkinson2021: 'os-wilk', fatls2023: 'os-fatls'};
+// Modelos que se descargan de GitHub: la versión visible del de Wilkinson (herramientas/modelo_cuerpo_completo.py), adjunta
+// a la versión 4.13, y el FATLS (herramientas/modelo_fatls.py), adjunto a la 4.54
+const MODELO_ZIP_URL = {
+  wilkinson2021: 'https://github.com/leolira0568/owas-web/releases/download/v4.13/ModeloCuerpoCompleto_OWAS.zip',
+  fatls2023: 'https://github.com/leolira0568/owas-web/releases/download/v4.54/ModeloFATLS_OWAS.zip'
+};
+const MOT_SUFFIX = {rajagopal2016: ' - angulos.mot', wilkinson2021: ' - angulos cuerpo completo.mot', fatls2023: ' - angulos FATLS.mot'};
 const MOT_HELP = {
   rajagopal2016: 'En OpenSim: <i>File → Open Model</i> con el modelo («Descargar modelo», junto a la lista «Modelo») o con <i>Rajagopal2016.osim</i> (carpeta <i>Models/Rajagopal</i> de OpenSim) y <i>File → Load Motion</i> con el .mot.',
-  wilkinson2021: 'En OpenSim: descargue el modelo con «Descargar modelo», junto a la lista «Modelo», descomprímalo, ábralo con <i>File → Open Model</i> (<i>cyclistFullBodyMuscle_OWAS.osim</i>, junto a su carpeta <i>Geometry</i>) y cargue el .mot con <i>File → Load Motion</i>. La flexión, la inclinación y el giro del tronco se reparten entre la pelvis y las 17 vértebras con proporciones supuestas, no medidas, y el cuello se estima con la nariz y las orejas.'
+  wilkinson2021: 'En OpenSim: descargue el modelo con «Descargar modelo», junto a la lista «Modelo», descomprímalo, ábralo con <i>File → Open Model</i> (<i>cyclistFullBodyMuscle_OWAS.osim</i>, junto a su carpeta <i>Geometry</i>) y cargue el .mot con <i>File → Load Motion</i>. La flexión, la inclinación y el giro del tronco se reparten entre la pelvis y las 17 vértebras con proporciones supuestas, no medidas, y el cuello se estima con la nariz y las orejas.',
+  fatls2023: 'En OpenSim: descargue el modelo con «Descargar modelo», junto a la lista «Modelo», descomprímalo, abra <i>FATLS_OWAS_movimiento.osim</i> con <i>File → Open Model</i> (junto a su carpeta <i>Geometry</i>) y cargue el .mot con <i>File → Load Motion</i>. El movimiento de cada vértebra es una estimación: se reparte con las proporciones del propio modelo, y el reparto entre la pelvis y la columna es supuesto. El .mot solo describe la postura: para calcular las cargas en la columna hay que escalar el modelo a la persona, medir las fuerzas del suelo y añadir el peso en las manos (<i>FATLS_OWAS_fuerzas.osim</i>).'
 };
 const exportBase = () => (fileName || 'estudio').replace(/\.(ows|owsp)$/i, '');
 async function exportMOT(){
@@ -3940,7 +3972,7 @@ function updateMotSave(){
   $('#motSave').textContent = n ? `Descargar .mot (${n})` : 'Sin posturas fiables';
 }
 function saveMot(){
-  const name = exportBase() + (ikResult.key === 'wilkinson2021' ? ' - angulos cuerpo completo.mot' : ' - angulos.mot');
+  const name = exportBase() + MOT_SUFFIX[ikResult.key];
   downloadBlob(new Blob([buildMOT(ikResult.s, motFrames(), name)], {type: 'text/plain'}), name);
 }
 function saveMotCsv(){
@@ -3948,11 +3980,12 @@ function saveMotCsv(){
   downloadBlob(new Blob(['﻿' + ['tiempo_s,tronco_grados,error_rms_cm,error_max_cm,fiable,motivos', ...rows].join('\r\n') + '\r\n'], {type: 'text/csv'}), exportBase() + ' - calidad.csv');
 }
 // El modelo elegido en la lista se puede descargar en cualquier momento, sin calcular antes los ángulos
-const MODEL_INFO = {rajagopal2016: '.osim, incluido en la aplicación', wilkinson2021: '.zip de 2,2 MB, se descarga de GitHub'};
+const MODEL_INFO = {rajagopal2016: '.osim, incluido en la aplicación', wilkinson2021: '.zip de 2,2 MB, se descarga de GitHub', fatls2023: '.zip de 5,8 MB, se descarga de GitHub'};
 const updateModelInfo = () => { $('#motModelInfo').textContent = MODEL_INFO[$('#motModel').value]; };
 async function saveOsim(){
-  // El modelo de cuerpo completo, con su geometría, es demasiado grande para incluirlo: se descarga de GitHub
-  if ($('#motModel').value === 'wilkinson2021'){ window.open(MODELO_ZIP_URL, '_blank', 'noopener'); return; }
+  // Los modelos de cuerpo completo, con su geometría, son demasiado grandes para incluirlos: se descargan de GitHub
+  const url = MODELO_ZIP_URL[$('#motModel').value];
+  if (url){ window.open(url, '_blank', 'noopener'); return; }
   const bytes = await embedded('os-osim', 'Rajagopal2016_OWAS.osim', 'opensim');
   downloadBlob(new Blob([bytes], {type: 'application/xml'}), 'Rajagopal2016_OWAS.osim');
 }
@@ -4557,7 +4590,7 @@ $('#helpBox').innerHTML = `<h2>${ico('help')}Ayuda</h2>
 <span id="privStatus" role="status" class="muted"></span>
 </div>
 <p class="small muted">Quien realiza el estudio es responsable de los datos que recoge. El autor de OWAS Web no recibe ningún dato de la aplicación. Dudas o sugerencias: <a href="https://github.com/leolira0568/owas-web/issues" target="_blank" rel="noopener">GitHub</a>.</p>
-<p class="small muted">OWAS Web 4.53 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
+<p class="small muted">OWAS Web 4.54 (antes WinOWAS Web), © 2026 Leonardo Lira, licencia MIT. Tablas de clasificación tomadas del WinOWAS original (Universidad Tecnológica de Tampere, 1996). Detección de posturas con MediaPipe Pose (© Google LLC, licencia Apache 2.0), incluido en este archivo.</p>`;
 // Los controles de privacidad se conectan una vez creada la ayuda, que los contiene
 // ---- Privacidad: enlace del pie, autoguardado y borrado de datos locales ----
 function showPrivacy(){ $('.help-details').open = true; $('#privacidad').scrollIntoView({behavior: 'smooth', block: 'start'}); }
@@ -4632,6 +4665,7 @@ renderVideoUI();
 <script type="application/octet-stream" id="os-model">@@OS_MODEL@@</script>
 <script type="application/octet-stream" id="os-osim">@@OS_OSIM@@</script>
 <script type="application/octet-stream" id="os-wilk">@@OS_WILK@@</script>
+<script type="application/octet-stream" id="os-fatls">@@OS_FATLS@@</script>
 <!-- mp4box.js 0.5.4 (BSD-3-Clause) y mp4-muxer 5.2.1 (MIT): copia del video sin sonido -->
 <script type="application/octet-stream" id="mp4-muxer">@@MUXER@@</script>
 <script type="application/octet-stream" id="mp4box-js">@@MP4BOX@@</script>

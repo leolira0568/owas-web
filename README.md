@@ -91,7 +91,7 @@ La detección es una ayuda y no reemplaza el criterio de quien observa. Funciona
 
 ### Ángulos en la aplicación
 
-*Exportar resultados → OpenSim (.mot)* calcula los ángulos articulares en el navegador, sin instalar nada, con la cinemática del modelo de OpenSim incluida en el archivo. Por defecto usa el modelo de cuerpo completo (520 músculos, ver más abajo); en la lista «Modelo» se puede elegir Rajagopal 2016. Antes de descargar, muestra qué posturas son poco fiables y por qué, y por defecto las excluye del archivo. También permite descargar la revisión de calidad (`.csv`) y el modelo con los 19 marcadores (`.osim`).
+*Exportar resultados → OpenSim (.mot)* calcula los ángulos articulares en el navegador, sin instalar nada, con la cinemática del modelo de OpenSim incluida en el archivo. Por defecto usa el modelo de cuerpo completo (520 músculos, ver más abajo); en la lista «Modelo» se puede elegir Rajagopal 2016 o FATLS. Antes de descargar, muestra qué posturas son poco fiables y por qué, y por defecto las excluye del archivo. También permite descargar la revisión de calidad (`.csv`) y el modelo con los 19 marcadores (`.osim`).
 
 Para verlo en OpenSim: *File → Open Model* con `Rajagopal2016_OWAS.osim` (el modelo Rajagopal 2016 con los 19 marcadores de OWAS Web) o con `Rajagopal2016.osim` de la carpeta `Models/Rajagopal` de OpenSim, y *File → Load Motion* con el `.mot`. El archivo también carga en el modelo Rajagopal 2015 de OpenSense, que tiene las mismas coordenadas y la misma cinemática. El cálculo usa un modelo escalado a la persona, pero el `.osim` descargado tiene el tamaño estándar, por lo que el cuerpo no coincide exactamente con los marcadores. Para que ese modelo quede apoyado en el suelo, la aplicación ajusta en cada postura solo la altura de la pelvis (`pelvis_ty`), de modo que su punto más bajo (la planta del pie o, de rodillas, la rodilla) toque el suelo. Para obtener un modelo escalado, usa el script.
 
@@ -113,6 +113,21 @@ El modelo tiene 17 niveles vertebrales con tres movimientos cada uno, el cuello,
 | Cuello | Se ajusta con la nariz y las orejas, colocadas en la cabeza con medidas aproximadas |
 
 Con el mismo reparto impuesto en OpenSim, su Inverse Kinematics dio el mismo error de los marcadores que la aplicación y, en las posturas fiables del video real, los ángulos difirieron como máximo 0,2° en tronco, columna y cuello, 1,3° en la rodilla y 3,1° en los brazos. La forma de la columna y la postura del cuello son estimaciones: sirven para visualizar la postura, no para medir cada vértebra.
+
+### Modelo FATLS para levantamientos
+
+El tercer modelo de la lista es el **FATLS** de Akhavanfar, Mir-Orefice, Uchida y Graham ([artículo](https://doi.org/10.1007/s10439-023-03368-x), [SimTK](https://simtk.org/projects/handloadinterac), licencia MIT): columna articulada de T1 a L5, costillas, escápulas y 552 músculos en el tronco, el cuello y los hombros, con la rigidez pasiva de la columna. Sus autores lo validaron en nueve tareas dinámicas de levantar y bajar cargas, y es el indicado para estudiar la carga en la columna. Las piernas y los antebrazos no tienen músculos.
+
+«Descargar modelo» descarga `ModeloFATLS_OWAS.zip` (adjunto a la [versión 4.54](https://github.com/leolira0568/owas-web/releases/tag/v4.54)), que se genera con [`herramientas/modelo_fatls.py`](herramientas/modelo_fatls.py):
+
+- `FATLS_OWAS_movimiento.osim`: con las vértebras acopladas, para cargar el `.mot`.
+- `FATLS_OWAS_fuerzas.osim`: sin esas restricciones, para *Static Optimization* y *Joint Reaction*.
+
+**Qué es medido y qué es supuesto.** Entre las vértebras, el movimiento se reparte con las proporciones que fijan los autores en el propio modelo. El reparto de la flexión entre la pelvis (40 %) y la columna (60 %) es supuesto, igual que en el modelo de cuerpo completo. La cabeza va unida a la primera vértebra torácica y las muñecas quedan en posición neutra.
+
+**El `.mot` solo describe la postura.** Para calcular cargas en la columna hay que escalar el modelo a la persona (viene escalado a un participante de 80,6 kg), medir las fuerzas del suelo y añadir el peso en las manos.
+
+Se comprobó con el levantamiento en sentadilla que acompaña al modelo: a partir de los puntos de las articulaciones, los ángulos de rodilla difirieron como máximo 1° de los de los autores, los de cadera 8°, los del tobillo 4° y los de los brazos 12°; la inclinación de la pelvis llegó a diferir 8°, por el reparto supuesto. En OpenSim 4.6, la posición de todos los cuerpos coincide con la calculada por la aplicación. No se ha comparado con mediciones hechas a partir de un video real.
 
 ### Script para OpenSim
 
@@ -187,11 +202,12 @@ El código editable está en [`src/OWASWeb.html`](src/OWASWeb.html). El archivo 
 python build.py
 ```
 
-El script incrusta en base64 los archivos de [`vendor/mediapipe/`](vendor/mediapipe/) (MediaPipe Tasks Vision 0.10.35, el modelo Pose Landmarker *full* y el detector de caras BlazeFace) y de [`vendor/opensim/`](vendor/opensim/) (modelos Rajagopal 2016 y de cuerpo completo de Wilkinson, generados con [`herramientas/generar_modelo_js.py`](herramientas/generar_modelo_js.py)), además de [`vendor/mp4box/`](vendor/mp4box/) (mp4box.js 0.5.4) y [`vendor/mp4-muxer/`](vendor/mp4-muxer/) (mp4-muxer 5.2.1), que crean la copia del video sin sonido. Para probar `src/OWASWeb.html` sin compilar, sírvelo con un servidor local (por ejemplo `python -m http.server`): en ese caso lee los archivos de `vendor/`.
+El script incrusta en base64 los archivos de [`vendor/mediapipe/`](vendor/mediapipe/) (MediaPipe Tasks Vision 0.10.35, el modelo Pose Landmarker *full* y el detector de caras BlazeFace) y de [`vendor/opensim/`](vendor/opensim/) (modelos Rajagopal 2016, de cuerpo completo de Wilkinson y FATLS, generados con [`herramientas/generar_modelo_js.py`](herramientas/generar_modelo_js.py)), además de [`vendor/mp4box/`](vendor/mp4box/) (mp4box.js 0.5.4) y [`vendor/mp4-muxer/`](vendor/mp4-muxer/) (mp4-muxer 5.2.1), que crean la copia del video sin sonido. Para probar `src/OWASWeb.html` sin compilar, sírvelo con un servidor local (por ejemplo `python -m http.server`): en ese caso lee los archivos de `vendor/`.
 
 ## Versiones
 
-- **4.53**: la comparación de proyectos incluye todos los resultados del informe de un proyecto (información general, categorías de acción, guía de interpretación, frecuencia por tarea, códigos de postura, partes del cuerpo, detección automática e imágenes), y en «Ajustes de la comparación» se quitan los que no se quieren; cada proyecto aparece con el nombre de su estación de trabajo.
+- **4.54**: el `.mot` también puede calcularse para el modelo **FATLS** (Akhavanfar et al., 2023), con la columna articulada de T1 a L5 y 552 músculos, validado para estudiar la carga en la columna al levantar y bajar objetos; el modelo se descarga desde la lista «Modelo».
+- **[4.53](https://github.com/leolira0568/owas-web/releases/tag/v4.53)**: la comparación de proyectos incluye todos los resultados del informe de un proyecto (información general, categorías de acción, guía de interpretación, frecuencia por tarea, códigos de postura, partes del cuerpo, detección automática e imágenes), y en «Ajustes de la comparación» se quitan los que no se quieren; cada proyecto aparece con el nombre de su estación de trabajo.
 - **[4.52](https://github.com/leolira0568/owas-web/releases/tag/v4.52)**: exportación a **Word (.docx)** con las gráficas como gráficos de Word editables (clic derecho → «Editar datos»), además del formato anterior .doc; las figuras APA ya no recortan los nombres de las tareas ni las posturas (se reparten en varias líneas); nuevo botón **Comparar proyectos**, que compara el proyecto abierto con otros proyectos (.owsp u .OWS), por ejemplo, de distintos trabajadores de un equipo, con tablas y figuras APA de categorías de acción y de tiempo en cada postura, e informe para imprimir, PDF y Word.
 - **[4.51](https://github.com/leolira0568/owas-web/releases/tag/v4.51)**: en Word, las imágenes de las observaciones también tienen dos tamaños: pequeñas, en una cuadrícula de dos por fila, y grandes, una por fila al ancho de la página (hasta unos 15 cm de alto), cada una con su pie.
 - **[4.50](https://github.com/leolira0568/owas-web/releases/tag/v4.50)**: «Detectar otro» en una observación ya registrada guarda en ella la persona elegida (que se respeta al actualizar las imágenes), vuelve a guardar su imagen al momento y la desbloquea con los códigos que propone la detección para esa persona; «No detectar» en una observación registrada también guarda al momento su imagen limpia.
@@ -281,6 +297,6 @@ Los iconos de la interfaz están basados en [Lucide](https://lucide.dev) (licenc
 
 `OWASWeb.html` incluye MediaPipe Tasks Vision y los modelos Pose Landmarker y Face Detector (BlazeFace), © Google LLC, bajo la [licencia Apache 2.0](vendor/mediapipe/LICENSE). Ver [`vendor/mediapipe/README.md`](vendor/mediapipe/README.md).
 
-También incluye datos derivados del modelo Rajagopal 2016, © 2015 Stanford University, bajo [licencia MIT](vendor/opensim/LICENSE), y del modelo de cuerpo completo de Ross Wilkinson, © 2021 Ross Wilkinson, bajo [licencia MIT](vendor/opensim/LICENSE-wilkinson). Ver [`vendor/opensim/README.md`](vendor/opensim/README.md).
+También incluye datos derivados del modelo Rajagopal 2016, © 2015 Stanford University, bajo [licencia MIT](vendor/opensim/LICENSE), y del modelo de cuerpo completo de Ross Wilkinson, © 2021 Ross Wilkinson, bajo [licencia MIT](vendor/opensim/LICENSE-wilkinson), y del modelo FATLS, © 2022-2023 Mohammadhossein Akhavanfar, Thomas Uchida, Allison Clouthier y Alexandre Mir-Orefice, bajo [licencia MIT](vendor/opensim/LICENSE-fatls). Ver [`vendor/opensim/README.md`](vendor/opensim/README.md).
 
 Para la copia del video sin sonido incluye mp4box.js, © 2012 Telecom ParisTech/TSI/MM/GPAC Cyril Concolato, bajo [licencia BSD-3-Clause](vendor/mp4box/LICENSE), y mp4-muxer, © 2023 Vanilagy, bajo [licencia MIT](vendor/mp4-muxer/LICENSE).

@@ -19,6 +19,7 @@ ASSETS = {
     'OS_MODEL': 'opensim/rajagopal2016.json',
     'OS_OSIM': 'opensim/Rajagopal2016_OWAS.osim',
     'OS_WILK': 'opensim/wilkinson2021.json',
+    'OS_FATLS': 'opensim/fatls2023.json',
     'MUXER': 'mp4-muxer/mp4-muxer.js',
     'MP4BOX': 'mp4box/mp4box.all.min.js',
 }

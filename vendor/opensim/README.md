@@ -1,6 +1,6 @@
 # Modelos de OpenSim
 
-Datos derivados de dos modelos de OpenSim, que `OWASWeb.html` incluye para calcular los ángulos articulares sin instalar OpenSim. Se generan con [`herramientas/generar_modelo_js.py`](../../herramientas/generar_modelo_js.py).
+Datos derivados de tres modelos de OpenSim, que `OWASWeb.html` incluye para calcular los ángulos articulares sin instalar OpenSim. Se generan con [`herramientas/generar_modelo_js.py`](../../herramientas/generar_modelo_js.py).
 
 ## Rajagopal 2016
 
@@ -20,3 +20,11 @@ Rajagopal, A., Dembia, C. L., DeMers, M. S., Delp, D. D., Hicks, J. L., & Delp, 
 Se genera a partir de `cyclistFullBodyMuscle.osim`, del repositorio https://github.com/ross-wilkinson/opensim-model-fullBodyMuscleActuated. El modelo y su geometría no se incluyen en la aplicación: la versión visible que descarga OWAS Web (`ModeloCuerpoCompleto_OWAS.zip`) se genera con [`herramientas/modelo_cuerpo_completo.py`](../../herramientas/modelo_cuerpo_completo.py) y se adjunta a la versión 4.13 de GitHub.
 
 El modelo, adaptado por Ross Wilkinson, combina Rajagopal et al. (2016), Lai et al. (2017), el tronco de Allaire et al. (2020) y los brazos de Saul et al. (2015) actualizados por McFarland et al. (2019). Licencia: [MIT](LICENSE-wilkinson), © 2021 Ross Wilkinson.
+
+## FATLS
+
+- `fatls2023.json`: cadena cinemática del modelo de columna toracolumbar completamente articulada (FATLS) mejorado por Akhavanfar et al. (2023).
+
+Se genera a partir de `P2_APP1_IK.osim`, incluido en `NewFATLSModelValidation-OpenSim4_4.rar` (https://simtk.org/projects/handloadinterac), escalado al participante 2 del estudio. El modelo no se incluye en la aplicación: `ModeloFATLS_OWAS.zip` se genera con [`herramientas/modelo_fatls.py`](../../herramientas/modelo_fatls.py) y se adjunta a la versión 4.54 de GitHub. Licencia: [MIT](LICENSE-fatls), © 2022-2023 Mohammadhossein Akhavanfar, Thomas Uchida, Allison Clouthier y Alexandre Mir-Orefice.
+
+Akhavanfar, M., Mir-Orefice, A., Uchida, T. K., & Graham, R. B. (2024). An enhanced spine model validated for simulating dynamic lifting tasks in OpenSim. *Annals of Biomedical Engineering, 52*, 259–269. https://doi.org/10.1007/s10439-023-03368-x
